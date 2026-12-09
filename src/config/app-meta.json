@@ -1,0 +1,9 @@
+{
+  "name": "Dote",
+  "slug": "dote",
+  "scheme": "dote",
+  "androidPackage": "com.dinooou.dote",
+  "iosBundleIdentifier": "com.dinooou.dote",
+  "tagline": "Organização de cadernos e marcações de estudo para universitários.",
+  "version": "0.1.0"
+}
