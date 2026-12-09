@@ -1,0 +1,47 @@
+# Dependências
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Pastas nativas geradas (CNG / Prebuild) e artefatos de build
+/ios
+/android
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+
+# Metro
+.metro-health-check*
+
+# Logs e debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Testes e cobertura
+coverage/
+
+# TypeScript
+*.tsbuildinfo
+
+# Variáveis de ambiente e segredos (NUNCA versionar valores reais)
+.env
+.env.*
+!.env.example
