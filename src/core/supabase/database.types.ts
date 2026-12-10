@@ -3,6 +3,10 @@
  *
  * Mantidos sincronizados com `supabase/migrations/` para garantir segurança de tipos
  * de ponta a ponta entre cliente (Expo/SQLite) e servidor (Supabase Data API).
+ *
+ * Nota técnica de TypeScript: `Row`, `Insert`, `Update` e `Database` são declarados
+ * como `type` (e não `interface`) porque `@supabase/postgrest-js` exige compatibilidade
+ * estrutural com `Record<string, unknown>` (`GenericTable` / `GenericSchema`).
  */
 
 export type StrokeTool = 'pen' | 'highlighter';
@@ -14,18 +18,18 @@ export type StrokeTool = 'pen' | 'highlighter';
  */
 export type StrokePointTuple = readonly [x: number, y: number, pressure: number];
 
-export interface AnnotationStroke {
+export type AnnotationStroke = {
   id: string;
   tool: StrokeTool;
   color: string;
   width: number;
   points: StrokePointTuple[];
-}
+};
 
-export interface AnnotationsStrokesPayloadV1 {
+export type AnnotationsStrokesPayloadV1 = {
   version: 1;
   strokes: AnnotationStroke[];
-}
+};
 
 /**
  * Cria um documento vazio válido para `annotations.strokes` (versão 1).
@@ -92,28 +96,28 @@ export function isValidStrokesPayloadV1(
 // Tipos das tabelas públicas do Supabase (`public` schema)
 // ---------------------------------------------------------------------------
 
-export interface ProfileRow {
+export type ProfileRow = {
   id: string;
   display_name: string;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
+};
 
-export interface ProfileInsert {
+export type ProfileInsert = {
   id: string;
   display_name?: string;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
-}
+};
 
-export interface ProfileUpdate {
+export type ProfileUpdate = {
   display_name?: string;
   deleted_at?: string | null;
-}
+};
 
-export interface FolderRow {
+export type FolderRow = {
   id: string;
   owner_id: string;
   parent_id: string | null;
@@ -121,9 +125,9 @@ export interface FolderRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
+};
 
-export interface FolderInsert {
+export type FolderInsert = {
   id: string;
   owner_id: string;
   parent_id?: string | null;
@@ -131,15 +135,15 @@ export interface FolderInsert {
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
-}
+};
 
-export interface FolderUpdate {
+export type FolderUpdate = {
   parent_id?: string | null;
   name?: string;
   deleted_at?: string | null;
-}
+};
 
-export interface ImageRow {
+export type ImageRow = {
   id: string;
   owner_id: string;
   folder_id: string;
@@ -152,9 +156,9 @@ export interface ImageRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
+};
 
-export interface ImageInsert {
+export type ImageInsert = {
   id: string;
   owner_id: string;
   folder_id: string;
@@ -167,9 +171,9 @@ export interface ImageInsert {
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
-}
+};
 
-export interface ImageUpdate {
+export type ImageUpdate = {
   folder_id?: string;
   name?: string;
   storage_path?: string;
@@ -178,9 +182,9 @@ export interface ImageUpdate {
   height?: number;
   size_bytes?: number;
   deleted_at?: string | null;
-}
+};
 
-export interface AnnotationRow {
+export type AnnotationRow = {
   id: string;
   owner_id: string;
   image_id: string;
@@ -188,9 +192,9 @@ export interface AnnotationRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
+};
 
-export interface AnnotationInsert {
+export type AnnotationInsert = {
   id: string;
   owner_id: string;
   image_id: string;
@@ -198,14 +202,14 @@ export interface AnnotationInsert {
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;
-}
+};
 
-export interface AnnotationUpdate {
+export type AnnotationUpdate = {
   strokes?: AnnotationsStrokesPayloadV1;
   deleted_at?: string | null;
-}
+};
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       profiles: {
@@ -257,9 +261,17 @@ export interface Database {
         ];
       };
     };
-    Views: Record<string, never>;
-    Functions: Record<string, never>;
-    Enums: Record<string, never>;
-    CompositeTypes: Record<string, never>;
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      [_ in never]: never;
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
   };
-}
+};
