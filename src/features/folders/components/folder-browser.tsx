@@ -628,21 +628,37 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 Abra uma pasta para importar imagens · Toque longo para detalhes
               </Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Sair da conta"
-              disabled={isSigningOut}
-              onPress={() => {
-                void handleSignOut();
-              }}
-              style={({ pressed }) => [
-                styles.signOutButton,
-                pressed ? styles.signOutPressed : null,
-              ]}
-            >
-              <Ionicons name="log-out-outline" size={20} color="#334155" />
-              <Text style={styles.signOutText}>Sair</Text>
-            </Pressable>
+            <View style={styles.topUserActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Abrir Configurações"
+                onPress={() => {
+                  router.push('/settings');
+                }}
+                style={({ pressed }) => [
+                  styles.settingsIconButton,
+                  pressed ? styles.signOutPressed : null,
+                ]}
+              >
+                <Ionicons name="settings-outline" size={21} color="#334155" />
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Sair da conta"
+                disabled={isSigningOut}
+                onPress={() => {
+                  void handleSignOut();
+                }}
+                style={({ pressed }) => [
+                  styles.signOutButton,
+                  pressed ? styles.signOutPressed : null,
+                ]}
+              >
+                <Ionicons name="log-out-outline" size={20} color="#334155" />
+                <Text style={styles.signOutText}>Sair</Text>
+              </Pressable>
+            </View>
           </View>
         ) : (
           <View style={styles.breadcrumbBar}>
@@ -1111,6 +1127,21 @@ const styles = StyleSheet.create({
   helperHint: {
     fontSize: 12,
     color: '#64748B',
+  },
+  topUserActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  settingsIconButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   signOutButton: {
     minHeight: 48,
