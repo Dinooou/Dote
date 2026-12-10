@@ -1,15 +1,24 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useAuth } from '@/features/auth/auth-context';
 import { FolderActionsModal } from '@/features/folders/components/folder-actions-modal';
@@ -22,6 +31,18 @@ import type {
   FolderListItem,
   FolderMoveCandidate,
 } from '@/features/folders/types';
+import { ImageActionsModal } from '@/features/images/components/image-actions-modal';
+import { ImageNameModal } from '@/features/images/components/image-name-modal';
+import { ImageThumbnailCard } from '@/features/images/components/image-thumbnail-card';
+import { MoveImageModal } from '@/features/images/components/move-image-modal';
+import { deriveDefaultImageName } from '@/features/images/image-domain';
+import { processPickedImage } from '@/features/images/image-processor';
+import { getImagesRepository } from '@/features/images/repository';
+import type {
+  DeletedImageSnapshot,
+  ImageFolderTargetOption,
+  ImageListItem,
+} from '@/features/images/types';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { UndoSnackbar } from '@/shared/ui/undo-snackbar';
 import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
@@ -31,42 +52,120 @@ export interface FolderBrowserProps {
   parentId: string | null;
 }
 
+type PendingUndoState =
+  | { kind: 'folder'; snapshot: DeletedSubtreeSnapshot }
+  | { kind: 'image'; snapshot: DeletedImageSnapshot };
+
 export function FolderBrowser({ parentId }: FolderBrowserProps) {
   const router = useRouter();
   const navigation = useNavigation();
+  const { width: windowWidth } = useWindowDimensions();
   const { user, displayName, signOut } = useAuth();
   const now = useNowTicker(30_000);
-  const repository = useMemo(() => getFoldersRepository(), []);
+
+  const foldersRepository = useMemo(() => getFoldersRepository(), []);
+  const imagesRepository = useMemo(() => getImagesRepository(), []);
+
+  const gridColumns = windowWidth >= 640 ? 3 : 2;
 
   const [currentFolder, setCurrentFolder] = useState<FolderListItem | null>(
     null,
   );
   const [breadcrumbs, setBreadcrumbs] = useState<FolderBreadcrumbItem[]>([]);
-  const [children, setChildren] = useState<FolderListItem[]>([]);
+  const [subfolders, setSubfolders] = useState<FolderListItem[]>([]);
+  const [images, setImages] = useState<ImageListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [missingFolder, setMissingFolder] = useState(false);
 
-  // Estados de modais e ações
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [actionsTarget, setActionsTarget] = useState<FolderListItem | null>(
-    null,
-  );
-  const [renameTarget, setRenameTarget] = useState<FolderListItem | null>(null);
-  const [moveTarget, setMoveTarget] = useState<FolderListItem | null>(null);
-  const [moveCandidates, setMoveCandidates] = useState<FolderMoveCandidate[]>(
-    [],
-  );
-  const [isLoadingCandidates, setIsLoadingCandidates] = useState(false);
+  // Estado de progresso de importação em lote
+  const [importProgress, setImportProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
 
-  // Estado do snackbar de "Desfazer" na exclusão
-  const [lastDeletedSnapshot, setLastDeletedSnapshot] =
-    useState<DeletedSubtreeSnapshot | null>(null);
+  // Modais de pastas
+  const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
+  const [folderActionsTarget, setFolderActionsTarget] =
+    useState<FolderListItem | null>(null);
+  const [renameFolderTarget, setRenameFolderTarget] =
+    useState<FolderListItem | null>(null);
+  const [moveFolderTarget, setMoveFolderTarget] =
+    useState<FolderListItem | null>(null);
+  const [moveFolderCandidates, setMoveFolderCandidates] = useState<
+    FolderMoveCandidate[]
+  >([]);
+  const [isLoadingFolderCandidates, setIsLoadingFolderCandidates] =
+    useState(false);
+
+  // Modais de imagens
+  const [imageActionsTarget, setImageActionsTarget] =
+    useState<ImageListItem | null>(null);
+  const [renameImageTarget, setRenameImageTarget] =
+    useState<ImageListItem | null>(null);
+  const [moveImageTarget, setMoveImageTarget] =
+    useState<ImageListItem | null>(null);
+  const [moveImageOptions, setMoveImageOptions] = useState<
+    ImageFolderTargetOption[]
+  >([]);
+  const [isLoadingImageMoveOptions, setIsLoadingImageMoveOptions] =
+    useState(false);
+
+  // Estado unificado do snackbar de "Desfazer" (pastas ou imagens)
+  const [pendingUndo, setPendingUndo] = useState<PendingUndoState | null>(null);
+  const pendingUndoRef = useRef<PendingUndoState | null>(null);
   const [isUndoing, setIsUndoing] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const ownerId = user?.id ?? null;
+
+  const commitPendingPurge = useCallback(
+    async (item: PendingUndoState | null) => {
+      if (!item || !ownerId) {
+        return;
+      }
+      if (item.kind === 'image') {
+        await imagesRepository
+          .purgeDeletedImageBinaries({
+            ownerId,
+            snapshot: item.snapshot,
+          })
+          .catch(() => undefined);
+      } else {
+        await foldersRepository
+          .purgeDeletedSubtreeBinaries({
+            ownerId,
+            snapshot: item.snapshot,
+          })
+          .catch(() => undefined);
+      }
+    },
+    [foldersRepository, imagesRepository, ownerId],
+  );
+
+  const replacePendingUndo = useCallback(
+    async (next: PendingUndoState | null) => {
+      const previous = pendingUndoRef.current;
+      pendingUndoRef.current = next;
+      setPendingUndo(next);
+      if (previous && previous !== next) {
+        await commitPendingPurge(previous);
+      }
+    },
+    [commitPendingPurge],
+  );
+
+  // Ao desmontar a tela com uma exclusão não desfeita, consolida a limpeza dos binários
+  useEffect(() => {
+    return () => {
+      const pending = pendingUndoRef.current;
+      if (pending) {
+        pendingUndoRef.current = null;
+        void commitPendingPurge(pending);
+      }
+    };
+  }, [commitPendingPurge]);
 
   const loadData = useCallback(
     async (mode: 'initial' | 'refresh' | 'silent' = 'silent') => {
@@ -83,7 +182,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
 
       try {
         if (parentId !== null) {
-          const ctx = await repository.getFolderContext({
+          const ctx = await foldersRepository.getFolderContext({
             ownerId,
             folderId: parentId,
           });
@@ -92,7 +191,8 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
             setMissingFolder(true);
             setCurrentFolder(null);
             setBreadcrumbs([]);
-            setChildren([]);
+            setSubfolders([]);
+            setImages([]);
             return;
           }
 
@@ -100,58 +200,220 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
           setCurrentFolder(ctx.folder);
           setBreadcrumbs(ctx.breadcrumbs);
           navigation.setOptions({ title: ctx.folder.name });
+
+          const [childFolders, folderImages] = await Promise.all([
+            foldersRepository.listChildren({ ownerId, parentId }),
+            imagesRepository.listByFolder({ ownerId, folderId: parentId }),
+          ]);
+
+          setSubfolders(childFolders);
+          setImages(folderImages);
         } else {
           setMissingFolder(false);
           setCurrentFolder(null);
           setBreadcrumbs([]);
-        }
+          setImages([]);
 
-        const list = await repository.listChildren({
-          ownerId,
-          parentId,
-        });
-        setChildren(list);
+          const rootFolders = await foldersRepository.listChildren({
+            ownerId,
+            parentId: null,
+          });
+          setSubfolders(rootFolders);
+        }
       } catch (err) {
         setErrorMessage(
           err instanceof Error
             ? err.message
-            : 'Não foi possível carregar as pastas.',
+            : 'Não foi possível carregar o conteúdo desta pasta.',
         );
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [navigation, ownerId, parentId, repository],
+    [foldersRepository, imagesRepository, navigation, ownerId, parentId],
   );
 
   useFocusEffect(
     useCallback(() => {
-      void loadData(children.length === 0 ? 'initial' : 'silent');
-    }, [children.length, loadData]),
+      const hasData = subfolders.length > 0 || images.length > 0;
+      void loadData(hasData ? 'silent' : 'initial');
+    }, [images.length, loadData, subfolders.length]),
   );
 
-  const handleOpenMoveModal = async (folder: FolderListItem) => {
+  // ---------------------------------------------------------------------------
+  // Importação de Imagens (Galeria / Seletor Web e Câmera — RF03 e RNF03)
+  // ---------------------------------------------------------------------------
+
+  const ingestPickedAssets = async (
+    assets: ImagePicker.ImagePickerAsset[],
+  ) => {
+    if (!ownerId || !parentId || assets.length === 0) {
+      return;
+    }
+
+    setErrorMessage(null);
+    const batchStart = new Date();
+    setImportProgress({ current: 1, total: assets.length });
+
+    try {
+      for (let i = 0; i < assets.length; i += 1) {
+        const asset = assets[i];
+        if (!asset) {
+          continue;
+        }
+        setImportProgress({ current: i + 1, total: assets.length });
+
+        const processed = await processPickedImage({
+          uri: asset.uri,
+          width: asset.width,
+          height: asset.height,
+          fileName: asset.fileName,
+        });
+
+        const defaultName = deriveDefaultImageName(
+          asset.fileName,
+          i,
+          batchStart,
+        );
+
+        await imagesRepository.importImage({
+          ownerId,
+          folderId: parentId,
+          name: defaultName,
+          processed,
+        });
+      }
+
+      await loadData('silent');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Ocorreu um erro ao processar ou importar uma das imagens.',
+      );
+      await loadData('silent');
+    } finally {
+      setImportProgress(null);
+    }
+  };
+
+  const handlePickFromLibrary = async () => {
+    if (!parentId || importProgress !== null) {
+      return;
+    }
+    setErrorMessage(null);
+
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setErrorMessage(
+            'Permissão à galeria negada. Habilite o acesso às fotos nas configurações do Android.',
+          );
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 1,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        await ingestPickedAssets(result.assets);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível abrir o seletor de imagens.',
+      );
+    }
+  };
+
+  const handleCaptureFromCamera = async () => {
+    if (!parentId || importProgress !== null || Platform.OS === 'web') {
+      return;
+    }
+    setErrorMessage(null);
+
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        setErrorMessage(
+          'Permissão à câmera negada. Habilite a câmera nas configurações do Android para fotografar o caderno.',
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        await ingestPickedAssets(result.assets);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível abrir a câmera do aparelho.',
+      );
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Ações de Pastas e Imagens + Exclusão com "Desfazer"
+  // ---------------------------------------------------------------------------
+
+  const handleOpenMoveFolderModal = async (folder: FolderListItem) => {
     if (!ownerId) {
       return;
     }
-    setMoveTarget(folder);
-    setIsLoadingCandidates(true);
+    setMoveFolderTarget(folder);
+    setIsLoadingFolderCandidates(true);
     try {
-      const list = await repository.listMoveCandidates({
+      const list = await foldersRepository.listMoveCandidates({
         ownerId,
         movingFolderId: folder.id,
       });
-      setMoveCandidates(list);
+      setMoveFolderCandidates(list);
     } catch (err) {
       setErrorMessage(
         err instanceof Error
           ? err.message
           : 'Não foi possível carregar os destinos.',
       );
-      setMoveTarget(null);
+      setMoveFolderTarget(null);
     } finally {
-      setIsLoadingCandidates(false);
+      setIsLoadingFolderCandidates(false);
+    }
+  };
+
+  const handleOpenMoveImageModal = async (image: ImageListItem) => {
+    if (!ownerId) {
+      return;
+    }
+    setMoveImageTarget(image);
+    setIsLoadingImageMoveOptions(true);
+    try {
+      const opts = await imagesRepository.listTargetFoldersForMove({
+        ownerId,
+        currentFolderId: image.folderId,
+      });
+      setMoveImageOptions(opts);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível carregar as pastas de destino.',
+      );
+      setMoveImageTarget(null);
+    } finally {
+      setIsLoadingImageMoveOptions(false);
     }
   };
 
@@ -161,11 +423,28 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
     }
     setErrorMessage(null);
     try {
-      const snapshot = await repository.softDeleteFolderSubtree({
+      const deletingCurrentOpenFolder = folder.id === parentId;
+      const targetParentAfterDelete = folder.parentId;
+
+      const snapshot = await foldersRepository.softDeleteFolderSubtree({
         ownerId,
         folderId: folder.id,
       });
-      setLastDeletedSnapshot(snapshot);
+
+      if (deletingCurrentOpenFolder) {
+        await commitPendingPurge({ kind: 'folder', snapshot });
+        if (targetParentAfterDelete) {
+          router.replace({
+            pathname: '/folder/[folderId]',
+            params: { folderId: targetParentAfterDelete },
+          });
+        } else {
+          router.replace('/');
+        }
+        return;
+      }
+
+      await replacePendingUndo({ kind: 'folder', snapshot });
       await loadData('silent');
     } catch (err) {
       setErrorMessage(
@@ -176,18 +455,49 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
     }
   };
 
-  const handleUndoDelete = async () => {
-    if (!ownerId || !lastDeletedSnapshot || isUndoing) {
+  const handleDeleteImage = async (image: ImageListItem) => {
+    if (!ownerId) {
       return;
     }
+    setErrorMessage(null);
+    try {
+      const snapshot = await imagesRepository.softDeleteImage({
+        ownerId,
+        imageId: image.id,
+      });
+      await replacePendingUndo({ kind: 'image', snapshot });
+      await loadData('silent');
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível excluir a imagem.',
+      );
+    }
+  };
+
+  const handleUndoDelete = async () => {
+    const activeUndo = pendingUndoRef.current;
+    if (!ownerId || !activeUndo || isUndoing) {
+      return;
+    }
+
     setIsUndoing(true);
     setErrorMessage(null);
     try {
-      await repository.restoreFolderSubtree({
-        ownerId,
-        snapshot: lastDeletedSnapshot,
-      });
-      setLastDeletedSnapshot(null);
+      if (activeUndo.kind === 'folder') {
+        await foldersRepository.restoreFolderSubtree({
+          ownerId,
+          snapshot: activeUndo.snapshot,
+        });
+      } else {
+        await imagesRepository.restoreImage({
+          ownerId,
+          snapshot: activeUndo.snapshot,
+        });
+      }
+      pendingUndoRef.current = null;
+      setPendingUndo(null);
       await loadData('silent');
     } catch (err) {
       setErrorMessage(
@@ -198,6 +508,13 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
     } finally {
       setIsUndoing(false);
     }
+  };
+
+  const handleDismissUndo = async () => {
+    const expired = pendingUndoRef.current;
+    pendingUndoRef.current = null;
+    setPendingUndo(null);
+    await commitPendingPurge(expired);
   };
 
   const handleSignOut = async () => {
@@ -230,10 +547,77 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
     );
   }
 
+  const renderFolderCard = (item: FolderListItem) => (
+    <Pressable
+      key={item.id}
+      accessibilityRole="button"
+      accessibilityLabel={`Pasta ${item.name}. ${formatLastModifiedLabel(item.effectiveUpdatedAt, now)}`}
+      accessibilityHint="Toque para abrir a pasta. Toque longo para ver data exata e opções."
+      delayLongPress={380}
+      onPress={() => {
+        router.push({
+          pathname: '/folder/[folderId]',
+          params: { folderId: item.id },
+        });
+      }}
+      onLongPress={() => {
+        setFolderActionsTarget(item);
+      }}
+      style={({ pressed }) => [
+        styles.folderCard,
+        pressed ? styles.folderCardPressed : null,
+      ]}
+    >
+      <View style={styles.folderIconWrap}>
+        <Ionicons name="folder" size={26} color="#1D4ED8" />
+      </View>
+
+      <View style={styles.folderInfo}>
+        <View style={styles.folderTitleRow}>
+          <Text numberOfLines={1} style={styles.folderName}>
+            {item.name}
+          </Text>
+          {item.directSubfolderCount > 0 ? (
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>
+                {item.directSubfolderCount}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Text numberOfLines={1} style={styles.folderUpdatedText}>
+          {formatLastModifiedLabel(item.effectiveUpdatedAt, now)}
+        </Text>
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Opções e data exata da pasta ${item.name}`}
+        hitSlop={8}
+        onPress={() => {
+          setFolderActionsTarget(item);
+        }}
+        style={({ pressed }) => [
+          styles.moreButton,
+          pressed ? styles.moreButtonPressed : null,
+        ]}
+      >
+        <Ionicons name="ellipsis-vertical" size={20} color="#475569" />
+      </Pressable>
+    </Pressable>
+  );
+
+  const undoMessage =
+    pendingUndo?.kind === 'folder'
+      ? `Pasta "${pendingUndo.snapshot.rootFolderName}" excluída.`
+      : pendingUndo?.kind === 'image'
+        ? `Imagem "${pendingUndo.snapshot.imageName}" excluída.`
+        : '';
+
   return (
     <View style={styles.screen}>
       <View style={styles.contentColumn}>
-        {/* Cabeçalho superior: saudação na raiz OU breadcrumbs dentro de subpastas */}
+        {/* Topo: Saudação na raiz OU trilha de Breadcrumbs dentro de uma pasta */}
         {parentId === null ? (
           <View style={styles.topUserBar}>
             <View style={styles.userTexts}>
@@ -241,7 +625,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 Olá, {displayName}
               </Text>
               <Text style={styles.helperHint}>
-                Toque para abrir · Toque longo para detalhes e ações
+                Abra uma pasta para importar imagens · Toque longo para detalhes
               </Text>
             </View>
             <Pressable
@@ -324,8 +708,8 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityHint="Toque longo ou toque para ver a data e hora exatas desta pasta"
-                onPress={() => setActionsTarget(currentFolder)}
-                onLongPress={() => setActionsTarget(currentFolder)}
+                onPress={() => setFolderActionsTarget(currentFolder)}
+                onLongPress={() => setFolderActionsTarget(currentFolder)}
                 style={styles.currentFolderStatusRow}
               >
                 <Ionicons name="time-outline" size={15} color="#64748B" />
@@ -340,45 +724,94 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
           </View>
         )}
 
-        {/* Barra de ação primária */}
-        <View style={styles.toolbar}>
-          <Text style={styles.sectionTitle}>
-            {parentId === null ? 'Pastas' : 'Subpastas'} ({children.length})
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setIsCreateOpen(true)}
-            style={({ pressed }) => [
-              styles.newFolderButton,
-              pressed ? styles.newFolderPressed : null,
-            ]}
-          >
-            <Ionicons name="add" size={22} color="#FFFFFF" />
-            <Text style={styles.newFolderText}>
-              {parentId === null ? 'Nova pasta' : 'Nova subpasta'}
-            </Text>
-          </Pressable>
-        </View>
-
         {errorMessage ? (
           <View accessibilityRole="alert" style={styles.errorBox}>
             <Text style={styles.errorText}>{errorMessage}</Text>
           </View>
         ) : null}
 
+        {importProgress ? (
+          <View style={styles.progressBanner}>
+            <ActivityIndicator size="small" color="#1D4ED8" />
+            <Text style={styles.progressText}>
+              Comprimindo e salvando imagens ({importProgress.current} de{' '}
+              {importProgress.total})...
+            </Text>
+          </View>
+        ) : null}
+
         {isLoading ? (
           <View style={styles.centeredState}>
             <ActivityIndicator size="large" color="#1D4ED8" />
-            <Text style={styles.loadingText}>Carregando pastas...</Text>
+            <Text style={styles.loadingText}>Carregando conteúdo...</Text>
           </View>
+        ) : parentId === null ? (
+          /* Tela Raiz: Lista de Pastas Principais */
+          <>
+            <View style={styles.toolbar}>
+              <Text style={styles.sectionTitle}>
+                Pastas ({subfolders.length})
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setIsCreateFolderOpen(true)}
+                style={({ pressed }) => [
+                  styles.primaryActionChip,
+                  pressed ? styles.actionChipPressed : null,
+                ]}
+              >
+                <Ionicons name="add" size={20} color="#FFFFFF" />
+                <Text style={styles.primaryActionChipText}>Nova pasta</Text>
+              </Pressable>
+            </View>
+
+            <FlatList
+              data={subfolders}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={[
+                styles.listContent,
+                subfolders.length === 0 ? styles.listEmptyContainer : null,
+              ]}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isRefreshing}
+                  onRefresh={() => {
+                    void loadData('refresh');
+                  }}
+                  colors={['#1D4ED8']}
+                />
+              }
+              ListEmptyComponent={
+                <View style={styles.emptyCard}>
+                  <View style={styles.emptyIconCircle}>
+                    <Ionicons
+                      name="folder-open-outline"
+                      size={34}
+                      color="#1D4ED8"
+                    />
+                  </View>
+                  <Text style={styles.emptyTitle}>
+                    Você ainda não criou nenhuma pasta
+                  </Text>
+                  <Text style={styles.emptyBody}>
+                    Organize suas matérias criando pastas como
+                    &ldquo;Faculdade&rdquo; e subpastas como &ldquo;Cálculo
+                    II&rdquo; para guardar as fotos do seu caderno.
+                  </Text>
+                </View>
+              }
+              renderItem={({ item }) => renderFolderCard(item)}
+            />
+          </>
         ) : (
+          /* Dentro de uma Pasta: Seção de Subpastas no cabeçalho + Grade de Miniaturas */
           <FlatList
-            data={children}
+            key={`folder-grid-${gridColumns}`}
+            data={images}
+            numColumns={gridColumns}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={[
-              styles.listContent,
-              children.length === 0 ? styles.listEmptyContainer : null,
-            ]}
+            columnWrapperStyle={styles.gridRow}
+            contentContainerStyle={styles.listContent}
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
@@ -388,104 +821,141 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 colors={['#1D4ED8']}
               />
             }
+            ListHeaderComponent={
+              <View style={styles.subfolderHeaderBlock}>
+                {/* Barra de ações rápidas da pasta: Subpasta + Galeria/Arquivos + Câmera */}
+                <View style={styles.actionButtonsRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={importProgress !== null}
+                    onPress={() => {
+                      void handlePickFromLibrary();
+                    }}
+                    style={({ pressed }) => [
+                      styles.primaryActionChip,
+                      pressed ? styles.actionChipPressed : null,
+                    ]}
+                  >
+                    <Ionicons
+                      name="images-outline"
+                      size={19}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.primaryActionChipText}>
+                      {Platform.OS === 'web' ? 'Importar imagens' : 'Galeria'}
+                    </Text>
+                  </Pressable>
+
+                  {Platform.OS !== 'web' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={importProgress !== null}
+                      onPress={() => {
+                        void handleCaptureFromCamera();
+                      }}
+                      style={({ pressed }) => [
+                        styles.secondaryActionChip,
+                        pressed ? styles.secondaryChipPressed : null,
+                      ]}
+                    >
+                      <Ionicons
+                        name="camera-outline"
+                        size={20}
+                        color="#1E293B"
+                      />
+                      <Text style={styles.secondaryActionChipText}>Câmera</Text>
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setIsCreateFolderOpen(true)}
+                    style={({ pressed }) => [
+                      styles.secondaryActionChip,
+                      pressed ? styles.secondaryChipPressed : null,
+                    ]}
+                  >
+                    <Ionicons
+                      name="folder-open-outline"
+                      size={19}
+                      color="#1E293B"
+                    />
+                    <Text style={styles.secondaryActionChipText}>
+                      + Subpasta
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {subfolders.length > 0 ? (
+                  <View style={styles.subfoldersSection}>
+                    <Text style={styles.sectionTitle}>
+                      Subpastas ({subfolders.length})
+                    </Text>
+                    <View style={styles.subfoldersList}>
+                      {subfolders.map((folder) => renderFolderCard(folder))}
+                    </View>
+                  </View>
+                ) : null}
+
+                <View style={styles.imagesHeaderRow}>
+                  <Text style={styles.sectionTitle}>
+                    Imagens ({images.length})
+                  </Text>
+                </View>
+              </View>
+            }
             ListEmptyComponent={
               <View style={styles.emptyCard}>
                 <View style={styles.emptyIconCircle}>
-                  <Ionicons
-                    name="folder-open-outline"
-                    size={34}
-                    color="#1D4ED8"
-                  />
+                  <Ionicons name="images-outline" size={34} color="#1D4ED8" />
                 </View>
                 <Text style={styles.emptyTitle}>
-                  {parentId === null
-                    ? 'Você ainda não criou nenhuma pasta'
-                    : 'Nenhuma subpasta aqui dentro'}
+                  Nenhuma imagem nesta pasta
                 </Text>
                 <Text style={styles.emptyBody}>
-                  {parentId === null
-                    ? 'Organize suas matérias criando pastas como "Faculdade" e subpastas como "Cálculo II".'
-                    : 'Crie subpastas para dividir assuntos, listas ou provas desta disciplina.'}
+                  {Platform.OS === 'web'
+                    ? 'Clique em "Importar imagens" acima para selecionar fotos ou prints de estudo.'
+                    : 'Use "Galeria" para importar várias fotos de uma vez ou "Câmera" para fotografar seu caderno.'}
                 </Text>
               </View>
             }
             renderItem={({ item }) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Pasta ${item.name}. ${formatLastModifiedLabel(item.effectiveUpdatedAt, now)}`}
-                accessibilityHint="Toque para abrir a pasta. Toque longo para ver data exata e opções."
-                delayLongPress={380}
-                onPress={() => {
-                  router.push({
-                    pathname: '/folder/[folderId]',
-                    params: { folderId: item.id },
-                  });
-                }}
-                onLongPress={() => {
-                  setActionsTarget(item);
-                }}
-                style={({ pressed }) => [
-                  styles.folderCard,
-                  pressed ? styles.folderCardPressed : null,
+              <View
+                style={[
+                  styles.gridCell,
+                  { maxWidth: gridColumns === 3 ? '32.5%' : '49%' },
                 ]}
               >
-                <View style={styles.folderIconWrap}>
-                  <Ionicons name="folder" size={26} color="#1D4ED8" />
-                </View>
-
-                <View style={styles.folderInfo}>
-                  <View style={styles.folderTitleRow}>
-                    <Text numberOfLines={1} style={styles.folderName}>
-                      {item.name}
-                    </Text>
-                    {item.directSubfolderCount > 0 ? (
-                      <View style={styles.countBadge}>
-                        <Text style={styles.countBadgeText}>
-                          {item.directSubfolderCount}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  <Text numberOfLines={1} style={styles.folderUpdatedText}>
-                    {formatLastModifiedLabel(item.effectiveUpdatedAt, now)}
-                  </Text>
-                </View>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Opções e data exata da pasta ${item.name}`}
-                  hitSlop={8}
-                  onPress={() => {
-                    setActionsTarget(item);
+                <ImageThumbnailCard
+                  item={item}
+                  now={now}
+                  onOpen={(target) => {
+                    router.push({
+                      pathname: '/image/[imageId]',
+                      params: { imageId: target.id },
+                    });
                   }}
-                  style={({ pressed }) => [
-                    styles.moreButton,
-                    pressed ? styles.moreButtonPressed : null,
-                  ]}
-                >
-                  <Ionicons
-                    name="ellipsis-vertical"
-                    size={20}
-                    color="#475569"
-                  />
-                </Pressable>
-              </Pressable>
+                  onOpenActions={(target) => {
+                    setImageActionsTarget(target);
+                  }}
+                />
+              </View>
             )}
           />
         )}
       </View>
 
-      {/* Modal: Criar nova pasta / subpasta */}
+      {/* Modais de Pastas */}
       <FolderNameModal
-        visible={isCreateOpen}
+        visible={isCreateFolderOpen}
         title={parentId === null ? 'Nova pasta' : 'Nova subpasta'}
         submitLabel="Criar"
-        onClose={() => setIsCreateOpen(false)}
+        onClose={() => setIsCreateFolderOpen(false)}
         onSubmit={async (validName) => {
           if (!ownerId) {
             return;
           }
-          await repository.createFolder({
+          await foldersRepository.createFolder({
             ownerId,
             parentId,
             name: validName,
@@ -494,78 +964,115 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
         }}
       />
 
-      {/* Modal: Renomear pasta */}
       <FolderNameModal
-        visible={renameTarget !== null}
+        visible={renameFolderTarget !== null}
         title="Renomear pasta"
         submitLabel="Salvar"
-        initialName={renameTarget?.name ?? ''}
-        onClose={() => setRenameTarget(null)}
+        initialName={renameFolderTarget?.name ?? ''}
+        onClose={() => setRenameFolderTarget(null)}
         onSubmit={async (validName) => {
-          if (!ownerId || !renameTarget) {
+          if (!ownerId || !renameFolderTarget) {
             return;
           }
-          await repository.renameFolder({
+          await foldersRepository.renameFolder({
             ownerId,
-            folderId: renameTarget.id,
+            folderId: renameFolderTarget.id,
             newName: validName,
           });
           await loadData('silent');
         }}
       />
 
-      {/* Modal: Toque longo -> Data/hora exatas + Ações */}
       <FolderActionsModal
-        folder={actionsTarget}
-        onClose={() => setActionsTarget(null)}
-        onRename={(folder) => setRenameTarget(folder)}
+        folder={folderActionsTarget}
+        onClose={() => setFolderActionsTarget(null)}
+        onRename={(folder) => setRenameFolderTarget(folder)}
         onMove={(folder) => {
-          void handleOpenMoveModal(folder);
+          void handleOpenMoveFolderModal(folder);
         }}
         onDelete={(folder) => {
           void handleDeleteFolder(folder);
         }}
       />
 
-      {/* Modal: Mover pasta com proteção contra ciclos */}
       <MoveFolderModal
-        visible={moveTarget !== null}
-        folderName={moveTarget?.name ?? ''}
-        candidates={moveCandidates}
-        isLoadingCandidates={isLoadingCandidates}
-        onClose={() => setMoveTarget(null)}
+        visible={moveFolderTarget !== null}
+        folderName={moveFolderTarget?.name ?? ''}
+        candidates={moveFolderCandidates}
+        isLoadingCandidates={isLoadingFolderCandidates}
+        onClose={() => setMoveFolderTarget(null)}
         onSelectTarget={async (targetParentId) => {
-          if (!ownerId || !moveTarget) {
+          if (!ownerId || !moveFolderTarget) {
             return;
           }
-          const movedIsCurrent = moveTarget.id === parentId;
-          await repository.moveFolder({
+          await foldersRepository.moveFolder({
             ownerId,
-            folderId: moveTarget.id,
+            folderId: moveFolderTarget.id,
             targetParentId,
           });
           await loadData('silent');
-          if (movedIsCurrent) {
-            // Atualiza trilha breadcrumb da própria pasta aberta
-            await loadData('silent');
-          }
         }}
       />
 
-      {/* Snackbar temporário de "Desfazer" ao excluir */}
+      {/* Modais de Imagens */}
+      <ImageActionsModal
+        image={imageActionsTarget}
+        onClose={() => setImageActionsTarget(null)}
+        onRename={(img) => setRenameImageTarget(img)}
+        onMove={(img) => {
+          void handleOpenMoveImageModal(img);
+        }}
+        onDelete={(img) => {
+          void handleDeleteImage(img);
+        }}
+      />
+
+      <ImageNameModal
+        visible={renameImageTarget !== null}
+        initialName={renameImageTarget?.name ?? ''}
+        onClose={() => setRenameImageTarget(null)}
+        onSubmit={async (validName) => {
+          if (!ownerId || !renameImageTarget) {
+            return;
+          }
+          await imagesRepository.renameImage({
+            ownerId,
+            imageId: renameImageTarget.id,
+            newName: validName,
+          });
+          await loadData('silent');
+        }}
+      />
+
+      <MoveImageModal
+        visible={moveImageTarget !== null}
+        imageName={moveImageTarget?.name ?? ''}
+        options={moveImageOptions}
+        isLoadingOptions={isLoadingImageMoveOptions}
+        onClose={() => setMoveImageTarget(null)}
+        onSelectFolder={async (targetFolderId) => {
+          if (!ownerId || !moveImageTarget) {
+            return;
+          }
+          await imagesRepository.moveImage({
+            ownerId,
+            imageId: moveImageTarget.id,
+            targetFolderId,
+          });
+          await loadData('silent');
+        }}
+      />
+
+      {/* Snackbar flutuante de "Desfazer" unificado */}
       <UndoSnackbar
-        visible={lastDeletedSnapshot !== null}
-        message={
-          lastDeletedSnapshot
-            ? `Pasta "${lastDeletedSnapshot.rootFolderName}" excluída.`
-            : ''
-        }
+        visible={pendingUndo !== null}
+        message={undoMessage}
         isUndoing={isUndoing}
         onUndo={() => {
           void handleUndoDelete();
         }}
         onDismiss={() => {
-          setLastDeletedSnapshot(null);
+          void handleDismissUndo();
         }}
       />
     </View>
@@ -581,7 +1088,7 @@ const styles = StyleSheet.create({
   contentColumn: {
     flex: 1,
     width: '100%',
-    maxWidth: 760,
+    maxWidth: 820,
   },
   topUserBar: {
     flexDirection: 'row',
@@ -627,8 +1134,8 @@ const styles = StyleSheet.create({
   breadcrumbBar: {
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 6,
-    gap: 6,
+    paddingBottom: 4,
+    gap: 4,
   },
   breadcrumbScroll: {
     flexDirection: 'row',
@@ -670,12 +1177,12 @@ const styles = StyleSheet.create({
     maxWidth: 180,
   },
   currentFolderStatusRow: {
-    minHeight: 36,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 6,
-    paddingVertical: 4,
+    paddingVertical: 2,
     paddingHorizontal: 4,
   },
   currentFolderStatusText: {
@@ -696,22 +1203,67 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#334155',
   },
-  newFolderButton: {
+  actionButtonsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+  },
+  primaryActionChip: {
     minHeight: 48,
-    paddingHorizontal: 16,
+    paddingHorizontal: 15,
     borderRadius: 12,
     backgroundColor: '#1D4ED8',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  newFolderPressed: {
+  actionChipPressed: {
     opacity: 0.88,
   },
-  newFolderText: {
+  primaryActionChipText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
+  },
+  secondaryActionChip: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  secondaryChipPressed: {
+    backgroundColor: '#F1F5F9',
+  },
+  secondaryActionChipText: {
+    color: '#1E293B',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  progressBanner: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  progressText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1E40AF',
   },
   errorBox: {
     marginHorizontal: 16,
@@ -741,11 +1293,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 96,
-    gap: 10,
+    gap: 12,
   },
   listEmptyContainer: {
     flexGrow: 1,
     justifyContent: 'center',
+  },
+  subfolderHeaderBlock: {
+    gap: 12,
+    marginBottom: 4,
+  },
+  subfoldersSection: {
+    gap: 8,
+  },
+  subfoldersList: {
+    gap: 10,
+  },
+  imagesHeaderRow: {
+    paddingTop: 4,
+  },
+  gridRow: {
+    gap: 12,
+  },
+  gridCell: {
+    flex: 1,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
@@ -778,14 +1349,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   folderCard: {
-    minHeight: 74,
+    minHeight: 72,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     paddingLeft: 14,
     paddingRight: 8,
-    paddingVertical: 12,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -795,16 +1366,16 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
   },
   folderIconWrap: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   folderInfo: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   folderTitleRow: {
     flexDirection: 'row',
