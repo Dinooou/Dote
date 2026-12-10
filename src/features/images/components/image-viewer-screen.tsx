@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,8 +13,27 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
+import type {
+  AnnotationStroke,
+  AnnotationsStrokesPayloadV1,
+} from '@/core/supabase/database.types';
+import { DrawingToolbar } from '@/features/annotations/components/drawing-toolbar';
+import { SkiaStageHost } from '@/features/annotations/components/skia-stage-host';
+import {
+  type AnnotationHistoryState,
+  appendStrokeToHistory,
+  createAnnotationHistory,
+  eraseStrokeFromHistory,
+  redoAnnotationHistory,
+  undoAnnotationHistory,
+} from '@/features/annotations/history';
+import { getAnnotationsRepository } from '@/features/annotations/repository';
+import {
+  type EditorTool,
+  HIGHLIGHTER_WIDTH_PRESETS,
+  PEN_WIDTH_PRESETS,
+} from '@/features/annotations/types';
 import { useAuth } from '@/features/auth/auth-context';
 import { ImageActionsModal } from '@/features/images/components/image-actions-modal';
 import { ImageNameModal } from '@/features/images/components/image-name-modal';
@@ -19,6 +44,7 @@ import type {
   ImageFolderTargetOption,
   ImageListItem,
 } from '@/features/images/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
 import { useNowTicker } from '@/shared/utils/use-now-ticker';
@@ -27,17 +53,38 @@ export interface ImageViewerScreenProps {
   imageId: string;
 }
 
+const SAVE_DEBOUNCE_MS = 450;
+
 export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   const router = useRouter();
   const navigation = useNavigation();
   const { user } = useAuth();
+  const { smoothStrokeEnabled } = usePreferences();
   const now = useNowTicker(30_000);
-  const repository = useMemo(() => getImagesRepository(), []);
+
+  const imagesRepository = useMemo(() => getImagesRepository(), []);
+  const annotationsRepository = useMemo(() => getAnnotationsRepository(), []);
 
   const [image, setImage] = useState<ImageListItem | null>(null);
+  const [history, setHistory] = useState<AnnotationHistoryState>(() =>
+    createAnnotationHistory([]),
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>(
+    'idle',
+  );
 
+  // Estado das ferramentas de desenho (lembrando cor e espessura separadas para caneta vs marca-texto)
+  const [activeTool, setActiveTool] = useState<EditorTool>('pen');
+  const [penColor, setPenColor] = useState<string>('#1D4ED8');
+  const [penWidth, setPenWidth] = useState<number>(PEN_WIDTH_PRESETS[1].width);
+  const [highlighterColor, setHighlighterColor] = useState<string>('#FACC15');
+  const [highlighterWidth, setHighlighterWidth] = useState<number>(
+    HIGHLIGHTER_WIDTH_PRESETS[1].width,
+  );
+
+  // Modais de gestão da imagem
   const [isActionsOpen, setIsActionsOpen] = useState(false);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
@@ -45,52 +92,184 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   const [isLoadingMoveOptions, setIsLoadingMoveOptions] = useState(false);
 
   const pendingPurgeRef = useRef<DeletedImageSnapshot | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyStrokesRef = useRef<AnnotationStroke[] | null>(null);
+
   const ownerId = user?.id ?? null;
 
+  const persistStrokesNow = useCallback(
+    async (strokesToSave: AnnotationStroke[]) => {
+      if (!ownerId) {
+        return;
+      }
+      const payload: AnnotationsStrokesPayloadV1 = {
+        version: 1,
+        strokes: strokesToSave,
+      };
+      setSaveStatus('saving');
+      try {
+        const saved = await annotationsRepository.saveStrokes({
+          ownerId,
+          imageId,
+          payload,
+        });
+        setSaveStatus('saved');
+        setImage((prev) =>
+          prev
+            ? {
+                ...prev,
+                effectiveUpdatedAt: saved.updatedAt,
+              }
+            : prev,
+        );
+      } catch {
+        setSaveStatus('error');
+      }
+    },
+    [annotationsRepository, imageId, ownerId],
+  );
+
+  const scheduleDebouncedSave = useCallback(
+    (nextStrokes: AnnotationStroke[]) => {
+      dirtyStrokesRef.current = nextStrokes;
+      setSaveStatus('saving');
+
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
+        const snapshot = dirtyStrokesRef.current;
+        dirtyStrokesRef.current = null;
+        if (snapshot) {
+          void persistStrokesNow(snapshot);
+        }
+      }, SAVE_DEBOUNCE_MS);
+    },
+    [persistStrokesNow],
+  );
+
+  // Ao sair da tela: descarrega imediatamente qualquer salvamento pendente (flush)
+  // e consolida eventual limpeza de binário caso a imagem tenha sido excluída.
   useEffect(() => {
     return () => {
-      const pending = pendingPurgeRef.current;
-      if (pending && ownerId) {
-        pendingPurgeRef.current = null;
-        void repository.purgeDeletedImageBinaries({
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+
+      const unsaved = dirtyStrokesRef.current;
+      if (unsaved && ownerId && !pendingPurgeRef.current) {
+        dirtyStrokesRef.current = null;
+        void annotationsRepository.saveStrokes({
           ownerId,
-          snapshot: pending,
+          imageId,
+          payload: { version: 1, strokes: unsaved },
+        });
+      }
+
+      const pendingPurge = pendingPurgeRef.current;
+      if (pendingPurge && ownerId) {
+        pendingPurgeRef.current = null;
+        void imagesRepository.purgeDeletedImageBinaries({
+          ownerId,
+          snapshot: pendingPurge,
         });
       }
     };
-  }, [ownerId, repository]);
+  }, [annotationsRepository, imageId, imagesRepository, ownerId]);
 
-  const loadImage = useCallback(async () => {
+  const loadInitialData = useCallback(async () => {
     if (!ownerId) {
       return;
     }
     setIsLoading(true);
     setErrorMessage(null);
+
     try {
-      const loaded = await repository.getImageById({
-        ownerId,
-        imageId,
-      });
-      setImage(loaded);
-      if (loaded) {
-        navigation.setOptions({ title: loaded.name });
+      const [loadedImage, loadedAnnotation] = await Promise.all([
+        imagesRepository.getImageById({ ownerId, imageId }),
+        annotationsRepository.getByImageId({ ownerId, imageId }),
+      ]);
+
+      setImage(loadedImage);
+      if (loadedImage) {
+        navigation.setOptions({ title: loadedImage.name });
       }
+
+      setHistory(
+        createAnnotationHistory(loadedAnnotation?.strokes.strokes ?? []),
+      );
+      setSaveStatus('idle');
     } catch (err) {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Não foi possível carregar a imagem.',
+          : 'Não foi possível abrir esta anotação.',
       );
     } finally {
       setIsLoading(false);
     }
-  }, [imageId, navigation, ownerId, repository]);
+  }, [annotationsRepository, imageId, imagesRepository, navigation, ownerId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void loadImage();
-    }, [loadImage]),
+  useEffect(() => {
+    void loadInitialData();
+  }, [loadInitialData]);
+
+  // ---------------------------------------------------------------------------
+  // Handlers de edição (Commit, Erase, Undo, Redo)
+  // ---------------------------------------------------------------------------
+
+  const handleCommitStroke = useCallback(
+    (stroke: AnnotationStroke) => {
+      setHistory((prev) => {
+        const next = appendStrokeToHistory(prev, stroke);
+        if (next !== prev) {
+          scheduleDebouncedSave(next.present);
+        }
+        return next;
+      });
+    },
+    [scheduleDebouncedSave],
   );
+
+  const handleEraseStroke = useCallback(
+    (strokeId: string) => {
+      setHistory((prev) => {
+        const { nextState, didErase } = eraseStrokeFromHistory(prev, strokeId);
+        if (didErase) {
+          scheduleDebouncedSave(nextState.present);
+        }
+        return nextState;
+      });
+    },
+    [scheduleDebouncedSave],
+  );
+
+  const handleUndo = useCallback(() => {
+    setHistory((prev) => {
+      const next = undoAnnotationHistory(prev);
+      if (next !== prev) {
+        scheduleDebouncedSave(next.present);
+      }
+      return next;
+    });
+  }, [scheduleDebouncedSave]);
+
+  const handleRedo = useCallback(() => {
+    setHistory((prev) => {
+      const next = redoAnnotationHistory(prev);
+      if (next !== prev) {
+        scheduleDebouncedSave(next.present);
+      }
+      return next;
+    });
+  }, [scheduleDebouncedSave]);
+
+  // ---------------------------------------------------------------------------
+  // Ações de metadados da imagem (Renomear, Mover, Excluir)
+  // ---------------------------------------------------------------------------
 
   const handleOpenMove = async (target: ImageListItem) => {
     if (!ownerId) {
@@ -99,7 +278,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
     setIsMoveOpen(true);
     setIsLoadingMoveOptions(true);
     try {
-      const opts = await repository.listTargetFoldersForMove({
+      const opts = await imagesRepository.listTargetFoldersForMove({
         ownerId,
         currentFolderId: target.folderId,
       });
@@ -121,7 +300,13 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
       return;
     }
     try {
-      const snapshot = await repository.softDeleteImage({
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      dirtyStrokesRef.current = null;
+
+      const snapshot = await imagesRepository.softDeleteImage({
         ownerId,
         imageId: target.id,
       });
@@ -143,7 +328,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color="#60A5FA" />
-        <Text style={styles.loadingText}>Carregando imagem...</Text>
+        <Text style={styles.loadingText}>Carregando anotação...</Text>
       </View>
     );
   }
@@ -168,9 +353,23 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }
 
   const displayUri = image.fullImageUrl ?? image.thumbnailUrl;
+  const activeColor =
+    activeTool === 'highlighter' ? highlighterColor : penColor;
+  const activeWidth =
+    activeTool === 'highlighter' ? highlighterWidth : penWidth;
+
+  const saveBadgeLabel =
+    saveStatus === 'saving'
+      ? 'Salvando...'
+      : saveStatus === 'saved'
+        ? 'Salvo'
+        : saveStatus === 'error'
+          ? 'Erro ao salvar'
+          : null;
 
   return (
     <View style={styles.screen}>
+      {/* Barra superior informativa: Última alteração + status de salvamento + Configurações + Opções */}
       <View style={styles.topMetaBar}>
         <Pressable
           accessibilityRole="button"
@@ -181,21 +380,41 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
           <Ionicons name="time-outline" size={15} color="#CBD5E1" />
           <Text numberOfLines={1} style={styles.metaText}>
             {formatLastModifiedLabel(image.effectiveUpdatedAt, now)}
+            {saveBadgeLabel ? ` · ${saveBadgeLabel}` : ''}
           </Text>
         </Pressable>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Detalhes e opções da imagem"
-          onPress={() => setIsActionsOpen(true)}
-          style={({ pressed }) => [
-            styles.optionsButton,
-            pressed ? styles.optionsPressed : null,
-          ]}
-        >
-          <Ionicons name="ellipsis-horizontal" size={20} color="#F8FAFC" />
-          <Text style={styles.optionsText}>Opções</Text>
-        </Pressable>
+        <View style={styles.topRightActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Abrir Configurações (Traço suave)"
+            onPress={() => {
+              router.push('/settings');
+            }}
+            style={({ pressed }) => [
+              styles.iconHeaderButton,
+              pressed ? styles.optionsPressed : null,
+            ]}
+          >
+            <Ionicons
+              name={smoothStrokeEnabled ? 'brush' : 'settings-outline'}
+              size={19}
+              color={smoothStrokeEnabled ? '#60A5FA' : '#F8FAFC'}
+            />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Detalhes e opções da imagem"
+            onPress={() => setIsActionsOpen(true)}
+            style={({ pressed }) => [
+              styles.optionsButton,
+              pressed ? styles.optionsPressed : null,
+            ]}
+          >
+            <Ionicons name="ellipsis-horizontal" size={20} color="#F8FAFC" />
+          </Pressable>
+        </View>
       </View>
 
       {errorMessage ? (
@@ -204,27 +423,55 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         </View>
       ) : null}
 
+      {/* Palco principal do Skia: imagem original ao fundo + camada editável de traços */}
       <View style={styles.canvasArea}>
         {displayUri ? (
-          <Image
-            source={{ uri: displayUri }}
-            contentFit="contain"
-            transition={150}
-            style={styles.fullImage}
+          <SkiaStageHost
+            imageUri={displayUri}
+            imageWidth={image.width}
+            imageHeight={image.height}
+            strokes={history.present}
+            activeTool={activeTool}
+            activeColor={activeColor}
+            activeWidth={activeWidth}
+            smoothStrokeEnabled={smoothStrokeEnabled}
+            onCommitStroke={handleCommitStroke}
+            onEraseStroke={handleEraseStroke}
           />
         ) : (
-          <Text style={styles.loadingText}>
-            Arquivo de imagem indisponível.
-          </Text>
+          <View style={styles.centered}>
+            <Text style={styles.loadingText}>
+              Arquivo de imagem indisponível.
+            </Text>
+          </View>
         )}
       </View>
 
-      <View style={styles.footerHintBar}>
-        <Text style={styles.footerHintText}>
-          {image.width} × {image.height} px · Na Fase 5, esta tela receberá
-          zoom/arraste com 2 dedos e desenho Skia.
-        </Text>
-      </View>
+      {/* Barra inferior de ferramentas de desenho */}
+      <DrawingToolbar
+        activeTool={activeTool}
+        activeColor={activeColor}
+        activeWidth={activeWidth}
+        canUndo={history.undoStack.length > 0}
+        canRedo={history.redoStack.length > 0}
+        onSelectTool={setActiveTool}
+        onSelectColor={(hex) => {
+          if (activeTool === 'highlighter') {
+            setHighlighterColor(hex);
+          } else {
+            setPenColor(hex);
+          }
+        }}
+        onSelectWidth={(w) => {
+          if (activeTool === 'highlighter') {
+            setHighlighterWidth(w);
+          } else {
+            setPenWidth(w);
+          }
+        }}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+      />
 
       <ImageActionsModal
         image={isActionsOpen ? image : null}
@@ -246,12 +493,13 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
           if (!ownerId) {
             return;
           }
-          await repository.renameImage({
+          await imagesRepository.renameImage({
             ownerId,
             imageId: image.id,
             newName: validName,
           });
-          await loadImage();
+          setImage((prev) => (prev ? { ...prev, name: validName } : prev));
+          navigation.setOptions({ title: validName });
         }}
       />
 
@@ -265,7 +513,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
           if (!ownerId) {
             return;
           }
-          await repository.moveImage({
+          await imagesRepository.moveImage({
             ownerId,
             imageId: image.id,
             targetFolderId,
@@ -306,10 +554,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     backgroundColor: '#1E293B',
-    gap: 12,
+    gap: 10,
   },
   metaTextWrap: {
     flex: 1,
@@ -323,22 +571,29 @@ const styles = StyleSheet.create({
     color: '#E2E8F0',
     fontWeight: '500',
   },
-  optionsButton: {
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: '#334155',
+  topRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+  },
+  iconHeaderButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    backgroundColor: '#334155',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionsButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    backgroundColor: '#334155',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   optionsPressed: {
     backgroundColor: '#475569',
-  },
-  optionsText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#F8FAFC',
   },
   errorBox: {
     margin: 12,
@@ -352,22 +607,5 @@ const styles = StyleSheet.create({
   },
   canvasArea: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fullImage: {
-    width: '100%',
-    height: '100%',
-  },
-  footerHintBar: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#1E293B',
-    alignItems: 'center',
-  },
-  footerHintText: {
-    fontSize: 12,
-    color: '#94A3B8',
-    textAlign: 'center',
   },
 });
