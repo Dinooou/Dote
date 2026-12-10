@@ -1,1 +1,125 @@
 # Dote
+
+> *O nome **Dote** é provisório e está centralizado em [`src/config/app-meta.json`](./src/config/app-meta.json) (exposto de forma tipada por [`src/config/app-meta.ts`](./src/config/app-meta.ts)).*
+
+Aplicativo multiplataforma (Android nativo + Web) para estudantes universitários organizarem fotos de cadernos e imagens de estudo em pastas e subpastas, com suporte a marcações e desenhos livres diretamente sobre as imagens — funcionando **100% offline no celular** com sincronização automática em nuvem.
+
+Projeto desenvolvido com foco em boas práticas de **Engenharia de Software**: arquitetura *offline-first*, segurança em nível de linha (PostgreSQL RLS), tipagem estrita em TypeScript, testes automatizados e documentação arquitetural completa (ADRs e diário de bordo por fase).
+
+---
+
+## Funcionalidades do MVP
+
+- **Autenticação individual:** Cadastro, login e logout com e-mail e senha; sessão persistida com criptografia via `expo-secure-store` no celular.
+- **Organização hierárquica livre:** Criação, renomeação, movimentação (com proteção contra ciclos) e exclusão (com opção de *Desfazer*) de pastas e subpastas em qualquer nível.
+- **Importação inteligente de imagens:** Câmera e galeria (múltiplas fotos) no Android ou seletor de arquivos na Web, com redimensionamento (~2000 px), compressão (~0.8) e geração de miniatura (~400 px).
+- **Marcações de estudo não destrutivas:** Desenho com caneta, marca-texto semitransparente e borracha por traço usando `@shopify/react-native-skia`, zoom/arraste com dois dedos, suporte a pressão de caneta stylus e pilha de desfazer/refazer. A imagem original nunca é alterada.
+- **Modo "Traço suave" opcional:** Alternância em tempo real na tela de Configurações usando `perfect-freehand` apenas na camada de exibição, preservando os pontos crus originais.
+- **Tempo relativo em tempo real:** Indicador `"Última alteração há X"` em pastas (calculado recursivamente em toda a subárvore) e imagens, atualizado automaticamente com `date-fns` (`pt-BR`).
+- **Offline-first no Android:** Leitura e gravação instantâneas em banco local SQLite (`expo-sqlite`), com fila de pendências (*outbox*) e sincronização bidirecional automática ao recuperar conexão.
+
+---
+
+## Stack Tecnológica
+
+| Camada | Tecnologias |
+| :--- | :--- |
+| **App Mobile & Web** | [Expo SDK 58](https://docs.expo.dev/), [React Native 0.88](https://reactnative.dev/), [TypeScript 6](https://www.typescriptlang.org/) (`strict: true`), [Expo Router](https://docs.expo.dev/router/introduction/) |
+| **Desenho & Gestos** | [`@shopify/react-native-skia`](https://shopify.github.io/react-native-skia/), `react-native-gesture-handler`, `react-native-reanimated`, [`perfect-freehand`](https://github.com/steveruizok/perfect-freehand) |
+| **Persistência Local** | `expo-sqlite` (dados e fila *outbox* no Android), `expo-file-system` (cache de imagens), `expo-secure-store` + `AsyncStorage` |
+| **Backend (BaaS)** | [Supabase](https://supabase.com/) (Auth, PostgreSQL com RLS estrito, Storage privado com URLs assinadas — região São Paulo) |
+| **Utilitários & Testes** | `date-fns` (`pt-BR`), `expo-crypto`, `jest` + `jest-expo` |
+| **Hospedagem & Build** | **EAS Build** (geração de APK Android) e **Vercel** (versão Web estática) |
+
+---
+
+## Como Configurar as Variáveis de Ambiente
+
+1. Na raiz do projeto, copie o arquivo de exemplo `.env.example` para um novo arquivo chamado `.env`:
+
+   ```bash
+   cp .env.example .env
+   ```
+   *(No PowerShell do Windows: `Copy-Item .env.example .env`)*
+
+2. No painel do seu projeto no [Supabase](https://supabase.com/dashboard), acesse **Project Settings > API / Data API** e preencha no seu `.env`:
+   - `EXPO_PUBLIC_SUPABASE_URL`: URL do projeto (ex.: `https://xxxx.supabase.co`)
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`: Chave pública `anon` / `publishable` do projeto
+
+> **Segurança:** O arquivo `.env` está no `.gitignore` e **nunca** deve ser enviado ao Git. Utilize exclusivamente a chave pública `anon` no aplicativo — **jamais** coloque a chave `service_role` no `.env` ou no código cliente.
+
+---
+
+## Como Rodar Localmente
+
+### Pré-requisitos
+- **Node.js** LTS/atual (testado com Node 22+ / 26) e `npm`
+- Aparelho Android físico (com **Expo Go** ou *Development Build*) na mesma rede Wi-Fi ou via cabo USB, **ou** navegador moderno (Chrome, Edge, Safari) para a versão Web
+
+### Passos
+
+```bash
+# 1. Instalar dependências
+npm install
+
+# 2. Iniciar o servidor de desenvolvimento do Expo
+npm start
+```
+
+Atalhos úteis durante o desenvolvimento:
+- `npm run android` — abre no dispositivo/emulador Android conectado
+- `npm run web` — abre a versão Web no navegador
+- `npm run typecheck` — valida a tipagem estrita do TypeScript (`tsc --noEmit`)
+- `npm test` — executa a suíte de testes unitários com Jest
+
+---
+
+## Como Gerar o APK Android
+
+A distribuição inicial para Android é feita via arquivo `.apk` direto (configurado no arquivo [`eas.json`](./eas.json) nos perfis `preview` e `production`, que definem `"buildType": "apk"` em vez do `.aab` padrão da Play Store).
+
+O fluxo completo será validado e detalhado na **Fase 8**, utilizando o **EAS CLI**:
+
+```bash
+# Login na conta Expo (apenas na primeira vez)
+npx eas-cli login
+
+# Dispara o build na nuvem gerando um link para download direto do .apk
+npx eas-cli build --platform android --profile preview
+```
+
+---
+
+## Documentação de Engenharia
+
+Toda a documentação técnica vive na pasta [`docs/`](./docs/):
+
+- [Requisitos Funcionais e Não Funcionais](./docs/requisitos.md)
+- [Modelo de Dados, RLS e Storage (com diagrama ER)](./docs/modelo-de-dados.md)
+- [Arquitetura do Sistema e Organização de Pastas](./docs/arquitetura.md)
+- [Protocolo de Sincronização Offline-First](./docs/sincronizacao.md)
+- [Decisões Arquiteturais (ADRs)](./docs/decisoes/)
+- [Diário de Bordo por Fase](./docs/diario/)
+
+---
+
+## Status do Projeto
+
+| Fase | Descrição | Status |
+| :---: | :--- | :---: |
+| **Fase 0** | Plano, setup do projeto, documentação inicial e `AGENTS.md` | Concluída |
+| **Fase 1** | Banco de dados, RLS, privilégios (`GRANT`) e Storage (migrações SQL) | Pendente |
+| **Fase 2** | Autenticação (cadastro, login, logout e sessão segura) | Pendente |
+| **Fase 3** | Pastas e subpastas (anti-ciclo) + indicador `"Última alteração"` | Pendente |
+| **Fase 4** | Importação de imagens (compressão, miniatura, upload) e grade | Pendente |
+| **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Pendente |
+| **Fase 6** | Modo offline completo e sincronização bidirecional | Pendente |
+| **Fase 7** | Versão Web (CanvasKit WASM) e deploy na Vercel | Pendente |
+| **Fase 8** | Geração do APK Android via EAS Build | Pendente |
+| **Fase 9** | Recuperação de senha e exclusão de conta + dados | Pendente |
+
+---
+
+## Licença
+
+Distribuído sob a licença **MIT**. Consulte o arquivo [`LICENSE`](./LICENSE) para mais informações.
