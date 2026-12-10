@@ -109,7 +109,7 @@ Toda a documentação técnica vive na pasta [`docs/`](./docs/):
 | :---: | :--- | :---: |
 | **Fase 0** | Plano, setup do projeto, documentação inicial e `AGENTS.md` | Concluída |
 | **Fase 1** | Banco de dados, RLS, privilégios (`GRANT`) e Storage (migrações SQL) | Concluída |
-| **Fase 2** | Autenticação (cadastro, login, logout e sessão segura) | Pendente |
+| **Fase 2** | Autenticação (cadastro, login, logout e sessão segura) | Concluída |
 | **Fase 3** | Pastas e subpastas (anti-ciclo) + indicador `"Última alteração"` | Pendente |
 | **Fase 4** | Importação de imagens (compressão, miniatura, upload) e grade | Pendente |
 | **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Pendente |
