@@ -92,3 +92,4 @@ Seguindo o requisito de manutenibilidade (**RNF07**), o código é dividido por 
 
 - **Skia Web (WASM):** Navegadores não executam o binário C++ nativo do Skia; na Web, carrega-se o **CanvasKit** (`.wasm`) de forma assíncrona via `LoadSkiaWeb` antes de montar o canvas de desenho.
 - **Armazenamento:** Como a versão Web opera sempre conectada (fora de escopo para modo offline), ela consome o repositório online conectado ao Supabase com RLS e URLs assinadas do Storage, dispensando `expo-sqlite` e `expo-file-system` no navegador.
+- **Resolução por extensão de plataforma (`.native.ts` vs `.web.ts`):** Para impedir que o bundle Web importe `expo-sqlite` (o que exigiria carregar `wa-sqlite.wasm` e cabeçalhos restritivos de `SharedArrayBuffer` COOP/COEP desnecessários na Web), cada repositório expõe `repository.native.ts` (Android/iOS -> SQLite local) e `repository.web.ts` (Web -> cliente Supabase), além de `repository.ts` para checagem estática do TypeScript.
