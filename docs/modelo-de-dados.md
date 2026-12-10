@@ -139,3 +139,41 @@ O projeto Supabase está configurado com **concessão automática de acesso à D
   - Miniatura (~400 px): `{owner_id}/{image_id}_thumb.{ext}`
 - **Políticas em `storage.objects`:** Restritas ao papel `authenticated`, exigindo `bucket_id = 'images'` e `(storage.foldername(name))[1] = (select auth.uid())::text` para leitura, upload, atualização e remoção (limpeza de arquivos após exclusão confirmada).
 - **Acesso na UI:** Na Web (e ao baixar para o cache local no celular), os arquivos são acessados por **URLs assinadas temporárias** (`createSignedUrl`).
+
+---
+
+## 6. Migrações Versionadas e Como Aplicar no Supabase
+
+Os arquivos SQL vivem em [`supabase/migrations/`](../supabase/migrations/) na ordem exata de execução:
+
+1. [`20261209213000_create_schema_tables_and_triggers.sql`](../supabase/migrations/20261209213000_create_schema_tables_and_triggers.sql) — Tabelas (`profiles`, `folders`, `images`, `annotations`), constraints, índices e triggers (`updated_at` no servidor, anti-ciclo recursivo, validação de mesmo `owner_id` e criação automática de `profiles` no cadastro).
+2. [`20261209213100_configure_grants_and_rls.sql`](../supabase/migrations/20261209213100_configure_grants_and_rls.sql) — Revogação de `PUBLIC`/`anon`, `GRANT` explícito apenas a `authenticated` e políticas RLS otimizadas com `(select auth.uid())`.
+3. [`20261209213200_configure_private_storage_bucket.sql`](../supabase/migrations/20261209213200_configure_private_storage_bucket.sql) — Criação idempotente do bucket privado `images` e políticas RLS em `storage.objects`.
+
+Script auxiliar de auditoria pós-migração:
+- [`supabase/verify_phase_01.sql`](../supabase/verify_phase_01.sql) — Consulta somente-leitura que verifica as 7 garantias de segurança e estrutura da Fase 1.
+
+### Opção A — Pelo SQL Editor do Painel Supabase (Recomendado pela simplicidade)
+
+1. Acesse o painel do projeto no [Supabase Dashboard](https://supabase.com/dashboard) e abra **SQL Editor** no menu lateral esquerdo.
+2. Clique em **New query**.
+3. Abra localmente o arquivo **`20261209213000_create_schema_tables_and_triggers.sql`**, copie todo o conteúdo, cole no editor e clique em **Run** (`Ctrl + Enter`). Aguarde a mensagem `Success. No rows returned`.
+4. Repita o mesmo processo para o 2º arquivo (**`20261209213100_configure_grants_and_rls.sql`**) e depois para o 3º arquivo (**`20261209213200_configure_private_storage_bucket.sql`**).
+5. Por fim, cole o conteúdo de **`supabase/verify_phase_01.sql`** e clique em **Run**: todas as **7 linhas** da tabela resultante devem exibir status **`OK`**.
+
+### Opção B — Pelo Supabase CLI via Terminal
+
+Caso prefira gerenciar migrações pela linha de comando oficial:
+
+```bash
+# 1. Autenticar a CLI na sua conta Supabase (abre o navegador)
+npx supabase login
+
+# 2. Vincular a pasta local ao seu projeto remoto (o Project ID são os caracteres antes de .supabase.co na sua URL)
+npx supabase link --project-ref <SEU_PROJECT_REF>
+
+# 3. Enviar todas as migrações pendentes de supabase/migrations/ em ordem
+npx supabase db push
+```
+
+Após o `db push`, você também pode executar `supabase/verify_phase_01.sql` no SQL Editor para visualizar o relatório das 7 verificações.
