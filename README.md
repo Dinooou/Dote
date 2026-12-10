@@ -112,7 +112,7 @@ Toda a documentação técnica vive na pasta [`docs/`](./docs/):
 | **Fase 2** | Autenticação (cadastro, login, logout e sessão segura) | Concluída |
 | **Fase 3** | Pastas e subpastas (anti-ciclo) + indicador `"Última alteração"` | Concluída |
 | **Fase 4** | Importação de imagens (compressão, miniatura, upload) e grade | Concluída |
-| **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Pendente |
+| **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Concluída |
 | **Fase 6** | Modo offline completo e sincronização bidirecional | Pendente |
 | **Fase 7** | Versão Web (CanvasKit WASM) e deploy na Vercel | Pendente |
 | **Fase 8** | Geração do APK Android via EAS Build | Pendente |
