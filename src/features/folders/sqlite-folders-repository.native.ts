@@ -1,3 +1,4 @@
+import * as FileSystem from 'expo-file-system/legacy';
 import {
   enqueueLocalSyncMutation,
   getLocalDatabase,
@@ -436,5 +437,57 @@ export class SqliteFoldersRepository implements FoldersRepository {
         });
       }
     });
+  }
+
+  async purgeDeletedSubtreeBinaries(params: {
+    ownerId: string;
+    snapshot: DeletedSubtreeSnapshot;
+  }): Promise<void> {
+    if (params.snapshot.imageIds.length === 0) {
+      return;
+    }
+
+    const db = await getLocalDatabase();
+    const nowIso = new Date().toISOString();
+
+    for (const imgId of params.snapshot.imageIds) {
+      const row = await db.getFirstAsync<{
+        deleted_at: string | null;
+        local_uri: string | null;
+        local_thumb_uri: string | null;
+      }>(
+        `SELECT deleted_at, local_uri, local_thumb_uri
+           FROM images
+          WHERE id = ? AND owner_id = ?`,
+        [imgId, params.ownerId],
+      );
+
+      if (!row || row.deleted_at === null) {
+        continue;
+      }
+
+      if (row.local_uri) {
+        await FileSystem.deleteAsync(row.local_uri, { idempotent: true });
+      }
+      if (row.local_thumb_uri) {
+        await FileSystem.deleteAsync(row.local_thumb_uri, { idempotent: true });
+      }
+
+      await db.withTransactionAsync(async () => {
+        await db.runAsync(
+          `UPDATE images
+              SET local_uri = NULL, local_thumb_uri = NULL
+            WHERE id = ? AND owner_id = ? AND deleted_at IS NOT NULL`,
+          [imgId, params.ownerId],
+        );
+        await enqueueLocalSyncMutation(db, {
+          ownerId: params.ownerId,
+          entityType: 'image',
+          entityId: imgId,
+          operation: 'DELETE_STORAGE',
+          timestampIso: nowIso,
+        });
+      });
+    }
   }
 }

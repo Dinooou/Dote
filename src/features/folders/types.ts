@@ -113,4 +113,13 @@ export interface FoldersRepository {
     ownerId: string;
     snapshot: DeletedSubtreeSnapshot;
   }): Promise<void>;
+
+  /**
+   * Executado após expirar a janela do botão "Desfazer" sem reversão para remover
+   * os binários de imagens pertencentes às pastas excluídas.
+   */
+  purgeDeletedSubtreeBinaries(params: {
+    ownerId: string;
+    snapshot: DeletedSubtreeSnapshot;
+  }): Promise<void>;
 }
