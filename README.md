@@ -111,7 +111,7 @@ Toda a documentação técnica vive na pasta [`docs/`](./docs/):
 | **Fase 1** | Banco de dados, RLS, privilégios (`GRANT`) e Storage (migrações SQL) | Concluída |
 | **Fase 2** | Autenticação (cadastro, login, logout e sessão segura) | Concluída |
 | **Fase 3** | Pastas e subpastas (anti-ciclo) + indicador `"Última alteração"` | Concluída |
-| **Fase 4** | Importação de imagens (compressão, miniatura, upload) e grade | Pendente |
+| **Fase 4** | Importação de imagens (compressão, miniatura, upload) e grade | Concluída |
 | **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Pendente |
 | **Fase 6** | Modo offline completo e sincronização bidirecional | Pendente |
 | **Fase 7** | Versão Web (CanvasKit WASM) e deploy na Vercel | Pendente |

@@ -57,6 +57,14 @@ export default function AuthenticatedAppLayout() {
           title: 'Pasta',
         }}
       />
+      <Stack.Screen
+        name="image/[imageId]"
+        options={{
+          title: 'Imagem',
+          headerStyle: { backgroundColor: '#0F172A' },
+          headerTintColor: '#F8FAFC',
+        }}
+      />
     </Stack>
   );
 }

@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '@/core/supabase/client';
 import type { FolderRow } from '@/core/supabase/database.types';
+import { IMAGES_BUCKET_ID } from '@/core/supabase/storage-paths';
 import {
   type AnnotationTimestampRef,
   type ImageTimestampRef,
@@ -329,6 +330,36 @@ export class SupabaseFoldersRepository implements FoldersRepository {
         .update({ deleted_at: null })
         .in('id', annotationIds)
         .eq('owner_id', params.ownerId);
+    }
+  }
+
+  async purgeDeletedSubtreeBinaries(params: {
+    ownerId: string;
+    snapshot: DeletedSubtreeSnapshot;
+  }): Promise<void> {
+    if (params.snapshot.imageIds.length === 0) {
+      return;
+    }
+
+    const supabase = getSupabaseClient();
+    const { data } = await supabase
+      .from('images')
+      .select('storage_path, thumb_path, deleted_at')
+      .in('id', params.snapshot.imageIds)
+      .eq('owner_id', params.ownerId);
+
+    const pathsToRemove: string[] = [];
+    for (const row of data ?? []) {
+      if (row.deleted_at !== null) {
+        pathsToRemove.push(row.storage_path, row.thumb_path);
+      }
+    }
+
+    if (pathsToRemove.length > 0) {
+      await supabase.storage
+        .from(IMAGES_BUCKET_ID)
+        .remove(pathsToRemove)
+        .catch(() => undefined);
     }
   }
 }

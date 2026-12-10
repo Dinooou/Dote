@@ -34,6 +34,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-secure-store',
     'expo-sqlite',
     [
+      'expo-image-picker',
+      {
+        photosPermission:
+          'Permita o acesso às suas fotos para importar imagens de cadernos e anotações.',
+        cameraPermission:
+          'Permita o acesso à câmera para fotografar páginas do seu caderno.',
+        microphonePermission: false,
+      },
+    ],
+    [
       'expo-splash-screen',
       {
         backgroundColor: '#1E3A8A',

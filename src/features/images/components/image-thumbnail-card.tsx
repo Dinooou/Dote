@@ -1,0 +1,132 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import type { ImageListItem } from '@/features/images/types';
+import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
+
+export interface ImageThumbnailCardProps {
+  item: ImageListItem;
+  now: Date;
+  onOpen: (item: ImageListItem) => void;
+  onOpenActions: (item: ImageListItem) => void;
+}
+
+export function ImageThumbnailCard({
+  item,
+  now,
+  onOpen,
+  onOpenActions,
+}: ImageThumbnailCardProps) {
+  const updatedLabel = formatLastModifiedLabel(item.effectiveUpdatedAt, now);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Imagem ${item.name}. ${updatedLabel}`}
+      accessibilityHint="Toque para abrir a imagem. Toque longo para ver data exata e ações."
+      delayLongPress={380}
+      onPress={() => onOpen(item)}
+      onLongPress={() => onOpenActions(item)}
+      style={({ pressed }) => [
+        styles.card,
+        pressed ? styles.cardPressed : null,
+      ]}
+    >
+      <View style={styles.thumbFrame}>
+        {item.thumbnailUrl ? (
+          <Image
+            source={{ uri: item.thumbnailUrl }}
+            contentFit="cover"
+            transition={150}
+            style={styles.thumbImage}
+          />
+        ) : (
+          <View style={styles.thumbPlaceholder}>
+            <Ionicons name="image-outline" size={32} color="#94A3B8" />
+          </View>
+        )}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Opções e data exata da imagem ${item.name}`}
+          hitSlop={8}
+          onPress={() => onOpenActions(item)}
+          style={({ pressed }) => [
+            styles.menuOverlayButton,
+            pressed ? styles.menuOverlayPressed : null,
+          ]}
+        >
+          <Ionicons name="ellipsis-vertical" size={18} color="#FFFFFF" />
+        </Pressable>
+      </View>
+
+      <View style={styles.metaBox}>
+        <Text numberOfLines={1} style={styles.nameText}>
+          {item.name}
+        </Text>
+        <Text numberOfLines={2} style={styles.updatedText}>
+          {updatedLabel}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  cardPressed: {
+    opacity: 0.9,
+    borderColor: '#93C5FD',
+  },
+  thumbFrame: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+    backgroundColor: '#E2E8F0',
+    position: 'relative',
+  },
+  thumbImage: {
+    width: '100%',
+    height: '100%',
+  },
+  thumbPlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuOverlayButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuOverlayPressed: {
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+  },
+  metaBox: {
+    padding: 12,
+    gap: 4,
+  },
+  nameText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  updatedText: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: '#64748B',
+  },
+});
