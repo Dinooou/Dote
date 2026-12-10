@@ -41,12 +41,20 @@ export default function AuthenticatedAppLayout() {
     <Stack
       screenOptions={{
         headerTitleStyle: { fontWeight: '700' },
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: '#FFFFFF' },
       }}
     >
       <Stack.Screen
         name="index"
         options={{
           title: APP_META.name,
+        }}
+      />
+      <Stack.Screen
+        name="folder/[folderId]"
+        options={{
+          title: 'Pasta',
         }}
       />
     </Stack>
