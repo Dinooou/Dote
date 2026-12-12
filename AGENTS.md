@@ -22,9 +22,9 @@ Este arquivo orienta assistentes de IA e colaboradores humanos em sessões futur
   - **Auth:** E-mail e senha; sessão persistida com `expo-secure-store` (padrão `LargeSecureStore` no mobile; `localStorage` na Web).
   - **Postgres:** Data API habilitada, RLS automático em novas tabelas e **concessão automática de privilégios DESATIVADA**. Toda migração em `supabase/migrations/` DEVE conceder explicitamente os privilégios (`GRANT`) apenas ao papel `authenticated` (**nunca** ao papel `anon`).
   - **Storage:** Bucket privado `images`, caminhos `{owner_id}/{image_id}.ext` e `{owner_id}/{image_id}_thumb.ext`, acesso via URLs assinadas restrito ao `auth.uid()`.
-- **Desenho e Gestos:**
-  - `@shopify/react-native-skia` (com CanvasKit WASM na Web).
-  - `react-native-gesture-handler` + `react-native-reanimated` (1 dedo/caneta/mouse desenha; 2 dedos fazem zoom e arraste).
+- **Desenho e Gestos (Editor Sketchbook em Tema Claro):**
+  - `@shopify/react-native-skia` (com CanvasKit WASM sob demanda na Web): sistema de **camadas (`layers`)** isoladas por `<Group layer={<Paint opacity={...} />}>`, 5 instrumentos (`pen`, `pencil`, `brush`, `highlighter` e `eraser` real localizada com `blendMode="dstOut"`), parâmetros contínuos + numéricos por instrumento (`width`, `hardness` via `<BlurMask>` e `opacity`), seletor de cores com matriz 2D HSV + escala de matiz, além de **textos editáveis** (`textItems`) e **Post-its/stickers** (`postItItems`) sincronizados às coordenadas da imagem.
+  - `react-native-gesture-handler` v3 (`disableReanimated: true` + `Skia.PathBuilder` incremental para traço em tempo real sem atraso) + `react-native-reanimated` (1 dedo/caneta/mouse desenha; 2 dedos fazem zoom e arraste).
   - `"Traço suave"` opcional via `perfect-freehand`, **desativado por padrão** (`false`), salvo localmente no aparelho (`AsyncStorage`) e aplicado **apenas na renderização** — os pontos salvos no banco são sempre crus, em pixels da imagem base (`width` × `height`), formato JSONB versionado (`"version": 1`).
 - **Exclusão Lógica e Storage:**
   - Exclusão usa `deleted_at` (*tombstone* para sincronização), propagada em cascata para subpastas, imagens e anotações filhas, acompanhada de um snackbar temporário de **"Desfazer"** na interface antes de consolidar a remoção dos arquivos binários no Storage.

@@ -1,6 +1,6 @@
-# Diário de Bordo — Fase 5: Visualizador com Zoom/Arraste, Editor Skia e "Traço suave"
+# Diário de Bordo — Fase 5: Editor Estilo Sketchbook no Skia, Camadas, Textos, Post-its e "Traço suave"
 
-- **Data:** 10 de dezembro de 2026
+- **Data:** 10 e 11 de dezembro de 2026
 - **Branch:** `feat/fase-05-desenho`
 - **Issue relacionada:** `#11`
 
@@ -8,42 +8,42 @@
 
 ## 1. O que foi construído nesta fase
 
-Na Fase 5 construímos o coração interativo do **Dote** (**RF04**, **RF05**, **RF06**, **RF12**, **RNF04** e **RNF09**):
+Na Fase 5 construímos e refinamos o núcleo interativo de estudo do **Dote** (**RF04**, **RF05**, **RF06**, **RF12**, **RNF04** e **RNF09**), transformando o visualizador em um editor completo estilo **Sketchbook** em **tema claro** unificado com o restante do aplicativo:
 
-1. **Tela de Configurações e Preferência Local `"Traço suave"` (`src/features/settings/`):**
-   - Persistência local em `AsyncStorage` (`@dote/preferences:smooth_stroke_v1`) iniciando **desativada (`false`) por padrão** na primeira instalação (**RF12**);
-   - `PreferencesProvider` global permitindo alternar a opção a qualquer momento e observar o efeito imediato em todos os desenhos (novos e antigos) sem alterar nenhum dado salvo (**RNF09**).
-2. **Motor Geométrico Puro, Borracha e Undo/Redo (`src/features/annotations/stroke-geometry.ts` e `history.ts`):**
-   - Transformação bijetora entre coordenadas da tela e pixels da imagem base (`0..width`, `0..height`) compondo ajuste `contain` + zoom (`1x` a `6x` ancorado no ponto focal) + arraste;
-   - Captura de pressão real da caneta stylus via `event.stylusData?.pressure` (com fallback `0.5` para dedo/mouse e detecção automática de `simulatePressure` no `perfect-freehand`);
-   - Geração dupla de caminhos SVG para o Skia: curvas com `strokeCap="round"` quando `"Traço suave"` está desligado e contorno caligráfico fechado (`getStroke` do `perfect-freehand`) quando ligado;
-   - Borracha de traço inteiro (`findTopmostHitStrokeId`) baseada na menor distância euclidiana ponto-a-segmento, com raio de toque adaptativo ao nível de zoom (~18 dp constantes na tela);
-   - Pilha imutável de comandos **Desfazer / Refazer** (`history.ts`) cobrindo tanto novos traços quanto exclusões feitas com a borracha.
-3. **Palco Skia Multiplataforma e Salvamento com Debounce (`SkiaAnnotationStage` e Repositórios):**
-   - Renderização acelerada por GPU com `@shopify/react-native-skia`: imagem original intacta ao fundo + traços vetoriais recortados (`clip`) exatamente às bordas da página;
-   - Gestos com a nova API de hooks do `react-native-gesture-handler` v3 (`usePanGesture`, `usePinchGesture`, `useSimultaneousGestures`): **1 dedo/caneta/mouse desenha**, **2 dedos fazem zoom e arraste** (mais suporte a roda do mouse e pílula de zoom `- / 100% / +` para Web);
-   - Carregamento sob demanda do CanvasKit WASM na Web via `WithSkiaWeb` (`skia-stage-host.web.tsx`) e script `postinstall` (`setup-skia-web public`);
-   - Salvamento automático com *debounce* de `450 ms` no `expo-sqlite` (Android, enfileirando na `sync_outbox`) e no Supabase (Web), com *flush* imediato no `unmount` para nunca perder o último traço ao voltar;
-   - 8 novos testes unitários adicionados (`44/44` testes totais aprovados).
+1. **5 Instrumentos de Desenho + Borracha Real Localizada (`SkiaAnnotationStage` e `DrawingToolbar`):**
+   - **Caneta (`pen`)**, **Lápis grafite (`pencil`)**, **Pincel artístico (`brush`)**, **Marca-texto (`highlighter`)** e **Borracha real (`eraser`)**;
+   - Cada instrumento memoriza individualmente sua **cor**, **espessura (`1..120 px`)**, **dureza (`0..100%`)** via filtro Gaussiano `<BlurMask>` e **opacidade (`5..100%`)**;
+   - Todos os parâmetros contínuos contam com **barra deslizante + campo numérico editável** (`NumericSliderRow`), como em aplicativos profissionais de *sketch*;
+   - **Borracha real por região (`blendMode="dstOut"`):** em vez de apagar o traço inteiro ao encostar, recorta apenas os pixels exatos por onde a borracha passa dentro da camada ativa, respeitando espessura, dureza e opacidade da borracha e mantendo a foto original 100% intacta.
+2. **Seletor de Cores com Matriz 2D e Escala de Matiz (`ColorMatrixPickerModal` e `color-utils.ts`):**
+   - Matriz bidimensional **Saturação × Brilho (Value)** combinada com barra deslizante de **Matiz (`0°..360°`)**, entrada direta de código `#HEX` e amostras rápidas (além de opção `Transparente` para fundo de textos).
+3. **Sistema de Camadas (Layers) com Opacidade Individual (`LayersPanelModal`):**
+   - Criação de múltiplas camadas, seleção de camada ativa, alternância de visibilidade (mostrar/ocultar), controle deslizante + numérico de **opacidade da camada (`0..100%`)**, reordenação (subir/descer), renomeação e exclusão — tudo integrado à pilha de **Desfazer / Refazer**.
+4. **Textos Editáveis e Post-its / Stickers Sobre as Fotos (`TextItemEditorModal` e `PostItEditorModal`):**
+   - **Textos editáveis:** presets tipográficos (`Título 1`, `Título 2`, `Título 3` e `Texto`), escolha de fonte (`Padrão`, `Serifada`, `Código`, `Cursiva`), tamanho ajustável, cor da fonte e cor de fundo via matriz HSV, posicionados por toque e livremente arrastáveis sobre a página;
+   - **Post-its (Stickers):** cartões adesivos independentes com título, conteúdo de estudo, cores de papel e tinta, largura configurável, botão de recolher/expandir (`- / +`) e arraste sincronizado com o zoom/arraste da imagem.
+5. **Preferência Local `"Traço suave"` (`src/features/settings/`):**
+   - Tela de Configurações com `"Traço suave"` (`perfect-freehand`) **desativado por padrão (`false`)** na primeira instalação (**RF12**), aplicado puramente na exibição sem alterar os pontos crus salvos (**RNF09**).
 
 ---
 
-## 2. Problemas/Detalhes Técnicos Encontrados e Como Foram Resolvidos
+## 2. Problemas Técnicos Encontrados e Como Foram Resolvidos
 
-- **Detecção do Metro no script `setup-skia-web` com `app.config.ts`:** Ao inspecionar o código-fonte de `setup-canvaskit.js` do `@shopify/react-native-skia`, descobrimos que ele procura apenas um arquivo estático `app.json`; como usamos `app.config.ts`, rodá-lo sem argumentos copiaria o `canvaskit.wasm` para `web/static/js/` (padrão antigo do Webpack) em vez de `public/`. Além disso, em rotas aninhadas como `/image/123`, uma URL relativa buscaria `/image/canvaskit.wasm` (`404`). **Solução:** Passamos o argumento explícito `setup-skia-web public` no `postinstall` (ignorando o binário de 8 MB no `.gitignore`) e configuramos `locateFile: (file) => '/' + file` no `WithSkiaWeb`.
-- **Migração para os Hooks do Gesture Handler v3 (`~3.3.0`):** Ao verificar as declarações TypeScript da versão instalada pelo SDK 58, notamos que o builder clássico `Gesture.Pan()` foi depreciado em favor dos hooks `usePanGesture`, `usePinchGesture` e `useSimultaneousGestures`. Adotar diretamente a API v3 manteve o projeto livre de avisos de depreciação.
-- **Prevenção de "pontos fantasmas" ao iniciar zoom de pinça:** Em telas multitoque, os dois dedos raramente encostam no vidro no mesmo microssegundo — o 1º dedo toca ~20–40 ms antes do 2º. Sem tratamento, todo zoom de pinça deixaria um pontinho de tinta na folha. **Solução:** Assim que o 2º ponteiro entra em cena, cancelamos imediatamente o `draftStroke` em andamento e descartamos rascunhos abortados com `<= 4` amostras.
+- **Traço só aparecia ao tirar o dedo/mouse no Gesture Handler v3 (`~3.3.0`):** Na primeira versão do editor, havia um atraso perceptível em que o risco só surgia ao finalizar o toque. Ao auditar o código interno de `useGestureCallbacks.js` do `react-native-gesture-handler` v3, identificamos a causa raiz: quando `react-native-reanimated` está instalado no projeto e `disableReanimated` não é `true`, o RNGH registra um `reanimatedEventHandler` que intercepta os eventos contínuos `onUpdate` e, quando `runOnJS: true` está ativo, substitui os callbacks de UI por `EMPTY_UI_CALLBACKS`! **Solução:** Configuramos `disableReanimated: true` nos hooks `usePanGesture` e `usePinchGesture` e implementamos construção incremental em `O(1)` com `Skia.PathBuilder.Make().setIsVolatile(true)` + *flush* sincronizado via `requestAnimationFrame` e `React.memo` nos traços já concluídos. O risco agora acompanha o dedo ou mouse instantaneamente em tempo real.
+- **Como apagar apenas onde a borracha passa sem furar a foto ao fundo:** Se usássemos `blendMode="dstOut"` diretamente no canvas raiz do Skia, a borracha apagaria também os pixels da fotografia do caderno, abrindo um buraco transparente. **Solução:** Envolvemos cada camada em `<Group layer={<Paint opacity={layer.opacity} />}>`. Isso cria um buffer *offscreen* isolado por camada: o `dstOut` da borracha remove apenas a tinta daquela camada específica e depois o Skia compõe o resultado limpo sobre a fotografia intacta.
+- **API `SkPath` imutável vs. `SkPathBuilder` no Skia v2.14:** Na versão 2.x do `@shopify/react-native-skia`, `SkPath` tornou-se estritamente imutável (sem `.moveTo()` / `.quadTo()`), delegando mutações incrementais para `Skia.PathBuilder.Make()`. O modo estrito do TypeScript (`tsc --noEmit`) detectou a diferença imediatamente durante a compilação, permitindo adotar a API moderna `SkPathBuilder.build()` antes mesmo do teste em tela.
+- **Carregamento do `canvaskit.wasm` na Web com `app.config.ts`:** Configuramos `setup-skia-web public` no `postinstall` e `locateFile: (file) => '/' + file` no `WithSkiaWeb` para que o binário WASM seja resolvido da raiz mesmo em rotas dinâmicas `/image/[imageId]`.
 
 ---
 
 ## 3. O que aprendi / Conceitos aplicados
 
-- **Separação entre Modelo de Dados e Visão (*Data vs. Presentation*):** Guardar sempre os pontos crus `[x, y, pressure]` permite evoluir algoritmos de suavização (como `perfect-freehand`) como uma função pura de exibição $f(\text{pontos crus}) \rightarrow \text{SVG Path}$, sem migrações destrutivas no banco.
-- **Álgebra de Transformações Afins em Computação Gráfica 2D:** Empilhar matrizes na ordem `Pan/Zoom da Câmera -> Offset/Escala Contain -> Espaço de Pixels da Imagem` no Skia permite desenhar vetores nítidos em qualquer zoom (até 600%) e mapear toques pela transformação inversa exata.
-- **Debounce com *Flush-on-Unmount*:** Durante escrita rápida à mão, gravar no banco a cada milissegundo travaria o I/O; usar *debounce* de `450 ms` agrupa rajadas de traços em uma única escrita, enquanto o *flush* na desmontagem da tela garante durabilidade caso o usuário saia imediatamente após rabiscar.
+- **Composição Alfa Porter-Duff (`DstOut`) e *Offscreen Framebuffers*:** Entender na prática como editores gráficos (Photoshop, Procreate, Sketchbook) implementam camadas e borrachas não destrutivas isolando buffers de transparência na GPU.
+- **Investigação de Causa Raiz em Bibliotecas de Terceiros:** Em vez de tentar contornos superficiais para a latência do toque, ler a implementação real do pacote em `node_modules` revelou exatamente por que `onUpdate` estava sendo silenciado entre RNGH v3 e Reanimated 4.
+- **Modelagem Documental Evolutiva e Retrocompatível:** Expandir o payload JSONB `version: 1` com campos opcionais normalizados na leitura (`normalizePayloadToDocument`) permitiu adicionar camadas, textos e Post-its mantendo 100% de compatibilidade com os dados já gravados e com as constraints SQL da Fase 1.
 
 ---
 
 ## 4. Próximos Passos (Fase 6)
 
-- Revisar e refinar o documento `docs/sincronizacao.md` detalhando o protocolo completo do motor de sincronização bidirecional (*outbox*, cursor `updated_at` do servidor, upload/download e cache local de binários, tratamento de conflitos *last-write-wins* e máquina de estados do indicador visual) e **aguardar aprovação explícita do autor antes de implementar o código da Fase 6**.
+- Revisar e apresentar `docs/sincronizacao.md` contemplando também o comportamento de conflitos (*last-write-wins*) sobre o documento JSONB enriquecido (camadas, traços, textos e Post-its) e **aguardar aprovação explícita do autor antes de implementar o motor de sincronização da Fase 6**.

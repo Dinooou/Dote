@@ -84,12 +84,24 @@ Os desenhos são armazenados na coluna `strokes` (`jsonb`) sempre com **pontos c
 ```json
 {
   "version": 1,
+  "activeLayerId": "layer-default-1",
+  "layers": [
+    {
+      "id": "layer-default-1",
+      "name": "Camada 1",
+      "visible": true,
+      "opacity": 1
+    }
+  ],
   "strokes": [
     {
       "id": "8f14e45f-ceea-467f-a8f7-1029384756ab",
+      "layerId": "layer-default-1",
       "tool": "pen",
-      "color": "#EF4444",
-      "width": 4,
+      "color": "#1D4ED8",
+      "width": 6,
+      "opacity": 1,
+      "hardness": 1,
       "points": [
         [120.5, 340.0, 0.5],
         [124.2, 343.8, 0.62],
@@ -98,22 +110,60 @@ Os desenhos são armazenados na coluna `strokes` (`jsonb`) sempre com **pontos c
     },
     {
       "id": "c93a12b4-71d0-4e21-9b3c-abcdef123456",
-      "tool": "highlighter",
-      "color": "#FACC15",
-      "width": 18,
+      "layerId": "layer-default-1",
+      "tool": "eraser",
+      "color": "#000000",
+      "width": 24,
+      "opacity": 1,
+      "hardness": 0.6,
       "points": [
-        [80.0, 210.0, 0.5],
-        [420.0, 212.5, 0.5]
+        [122.0, 341.0, 0.5],
+        [128.0, 347.5, 0.5]
       ]
+    }
+  ],
+  "textItems": [
+    {
+      "id": "a1b2c3d4-1111-4222-8333-444455556666",
+      "layerId": "layer-default-1",
+      "x": 160,
+      "y": 90,
+      "content": "Teorema Fundamental do Cálculo",
+      "preset": "title1",
+      "fontFamily": "serif",
+      "fontSize": 54,
+      "textColor": "#0F172A",
+      "backgroundColor": "transparent"
+    }
+  ],
+  "postItItems": [
+    {
+      "id": "e5f6a7b8-1111-4222-8333-444455556666",
+      "layerId": "layer-default-1",
+      "x": 420,
+      "y": 240,
+      "width": 260,
+      "title": "Revisar para a prova",
+      "content": "Conferir os limites de integração após a substituição.",
+      "paperColor": "#FEF08A",
+      "textColor": "#1E293B",
+      "fontSize": 18,
+      "collapsed": false
     }
   ]
 }
 ```
 
-- `version`: inteiro (`1` no MVP) para permitir evolução futura do schema sem quebrar desenhos antigos.
-- `tool`: `"pen"` (traço opaco) ou `"highlighter"` (marca-texto renderizado com opacidade reduzida/blend adequado). A borracha não cria traço: ela remove objetos inteiros do array `strokes`.
-- `width`: espessura base do traço em pixels da imagem base.
-- `points`: lista de tuplas `[x, y, pressure]`, onde `pressure` varia em `[0, 1]` (quando o hardware não informa pressão, como dedo comum ou mouse, utiliza-se `0.5`).
+- `version`: inteiro (`1` no MVP), validado pela constraint `annotations_strokes_envelope_check` no PostgreSQL e retrocompatível com registros legados que possuam apenas `{ "version": 1, "strokes": [...] }`.
+- `layers` / `activeLayerId`: lista ordenada (do fundo para o topo) de camadas independentes, cada uma com `visible` e `opacity` (`0..1`), renderizadas em buffers offscreen (`<Group layer>`) no Skia.
+- `strokes`: lista de traços vetoriais contendo:
+  - `tool`: `"pen"` | `"pencil"` | `"brush"` | `"highlighter"` | `"eraser"` (a borracha é gravada como traço recortador `blendMode="dstOut"` dentro do buffer da sua `layerId`, apagando exatamente a região por onde passa sem afetar outras camadas nem a imagem de fundo);
+  - `width`: espessura em pixels da imagem base (`1..120`);
+  - `opacity`: opacidade individual do traço (`0.05..1`);
+  - `hardness`: dureza da ponta (`0..1`, convertida em desfoque Gaussiano `<BlurMask>` na renderização);
+  - `points`: lista de tuplas `[x, y, pressure]`, onde `pressure` varia em `[0, 1]` (`0.5` quando o hardware não reporta pressão).
+- `textItems`: blocos de texto editáveis ancorados em coordenadas `(x, y)` da imagem base, com hierarquia tipográfica (`title1 | title2 | title3 | body`), família de fonte (`sans | serif | mono | handwriting`), tamanho, cor de texto e cor de fundo (`#RRGGBB` ou `transparent`).
+- `postItItems`: cartões estilo *Post-it* colados sobre a foto em coordenadas `(x, y)` da imagem base, com título, nota, cor do papel, cor do texto, largura, tamanho da fonte e estado `collapsed` (recolhido/expandido).
 
 ---
 
