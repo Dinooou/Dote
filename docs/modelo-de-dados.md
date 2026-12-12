@@ -128,6 +128,9 @@ Os desenhos são armazenados na coluna `strokes` (`jsonb`) sempre com **pontos c
       "layerId": "layer-default-1",
       "x": 160,
       "y": 90,
+      "width": 420,
+      "height": 84,
+      "zIndex": 2,
       "content": "Teorema Fundamental do Cálculo",
       "preset": "title1",
       "fontFamily": "serif",
@@ -143,6 +146,9 @@ Os desenhos são armazenados na coluna `strokes` (`jsonb`) sempre com **pontos c
       "x": 420,
       "y": 240,
       "width": 260,
+      "height": 170,
+      "opacity": 0.92,
+      "zIndex": 1,
       "title": "Revisar para a prova",
       "content": "Conferir os limites de integração após a substituição.",
       "paperColor": "#FEF08A",
@@ -162,8 +168,8 @@ Os desenhos são armazenados na coluna `strokes` (`jsonb`) sempre com **pontos c
   - `opacity`: opacidade individual do traço (`0.05..1`);
   - `hardness`: dureza da ponta (`0..1`, convertida em desfoque Gaussiano `<BlurMask>` na renderização);
   - `points`: lista de tuplas `[x, y, pressure]`, onde `pressure` varia em `[0, 1]` (`0.5` quando o hardware não reporta pressão).
-- `textItems`: blocos de texto editáveis ancorados em coordenadas `(x, y)` da imagem base, com hierarquia tipográfica (`title1 | title2 | title3 | body`), família de fonte (`sans | serif | mono | handwriting`), tamanho, cor de texto e cor de fundo (`#RRGGBB` ou `transparent`).
-- `postItItems`: cartões estilo *Post-it* colados sobre a foto em coordenadas `(x, y)` da imagem base, com título, nota, cor do papel, cor do texto, largura, tamanho da fonte e estado `collapsed` (recolhido/expandido).
+- `textItems`: caixas de texto editáveis inline e redimensionáveis pelas bordas/cantos (`width`, `height`), com ordem de sobreposição (`zIndex`), hierarquia tipográfica (`title1 | title2 | title3 | body`), família de fonte (`sans | serif | mono | handwriting`), tamanho, cor de texto e cor de fundo (`#RRGGBB` ou `transparent`).
+- `postItItems`: cartões estilo *Post-it* redimensionáveis pelas bordas/cantos (`width`, `height`) em coordenadas `(x, y)` da imagem base, com `opacity` individual (`0.1..1.0`), `zIndex`, título, nota, cor do papel, cor do texto, tamanho da fonte e estado `collapsed` (recolhido/expandido).
 
 ---
 

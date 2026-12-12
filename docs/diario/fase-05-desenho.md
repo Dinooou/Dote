@@ -19,10 +19,15 @@ Na Fase 5 construímos e refinamos o núcleo interativo de estudo do **Dote** (*
    - Matriz bidimensional **Saturação × Brilho (Value)** combinada com barra deslizante de **Matiz (`0°..360°`)**, entrada direta de código `#HEX` e amostras rápidas (além de opção `Transparente` para fundo de textos).
 3. **Sistema de Camadas (Layers) com Opacidade Individual (`LayersPanelModal`):**
    - Criação de múltiplas camadas, seleção de camada ativa, alternância de visibilidade (mostrar/ocultar), controle deslizante + numérico de **opacidade da camada (`0..100%`)**, reordenação (subir/descer), renomeação e exclusão — tudo integrado à pilha de **Desfazer / Refazer**.
-4. **Textos Editáveis e Post-its / Stickers Sobre as Fotos (`TextItemEditorModal` e `PostItEditorModal`):**
-   - **Textos editáveis:** presets tipográficos (`Título 1`, `Título 2`, `Título 3` e `Texto`), escolha de fonte (`Padrão`, `Serifada`, `Código`, `Cursiva`), tamanho ajustável, cor da fonte e cor de fundo via matriz HSV, posicionados por toque e livremente arrastáveis sobre a página;
-   - **Post-its (Stickers):** cartões adesivos independentes com título, conteúdo de estudo, cores de papel e tinta, largura configurável, botão de recolher/expandir (`- / +`) e arraste sincronizado com o zoom/arraste da imagem.
-5. **Preferência Local `"Traço suave"` (`src/features/settings/`):**
+4. **Textos e Post-its Inline Redimensionáveis pelas Bordas (`ResizableOverlayBox` e `OverlayInspectorBar`):**
+   - **Edição inline e barra isolada estilo Canva:** sem modais centrais tampando a imagem — os textos e Post-its são digitados diretamente sobre a foto, enquanto uma pílula flutuante isolada na borda da área de estudo exibe os ajustes (fonte, tamanho `[- N +]`, cores, presets `T1/T2/T3/Texto`, **opacidade do Post-it** e ordem frente/trás);
+   - **8 alças de redimensionamento estilo PowerPoint/Canva:** arrastar bordas e cantos redimensiona largura e altura (escalando a fonte proporcionalmente nos cantos das caixas de texto).
+5. **Dock Flutuante nas 4 Extremidades com Flyout Único de Pincéis, Reordenação por Arraste e `Ctrl+Z` (`DrawingToolbar`):**
+   - Barra flutuante reposicionável para qualquer uma das **4 extremidades** (`bottom`, `top`, `left`, `right`) por clique ou arraste, com menus *flyout* orientados dinamicamente para dentro da tela;
+   - **Botão único de Pincéis:** abre a lista de instrumentos ao clicar e fecha automaticamente após a escolha;
+   - **Reordenação por arraste (estilo barra de tarefas do Windows):** cada ícone da barra pode ser arrastado ao longo do *dock* para personalizar a ordem das ferramentas, salva em `AsyncStorage`;
+   - Atalhos de teclado **`Ctrl+Z`** (Desfazer), **`Ctrl+Y` / `Ctrl+Shift+Z`** (Refazer) e **`Delete`** na Web, além da remoção do texto `"Última alteração"` dentro da tela do editor para manter o estúdio limpo e vivo.
+6. **Preferência Local `"Traço suave"` (`src/features/settings/`):**
    - Tela de Configurações com `"Traço suave"` (`perfect-freehand`) **desativado por padrão (`false`)** na primeira instalação (**RF12**), aplicado puramente na exibição sem alterar os pontos crus salvos (**RNF09**).
 
 ---
