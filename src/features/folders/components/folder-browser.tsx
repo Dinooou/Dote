@@ -43,6 +43,7 @@ import type {
   ImageFolderTargetOption,
   ImageListItem,
 } from '@/features/images/types';
+import { SettingsPopover } from '@/features/settings/components/settings-popover';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { UndoSnackbar } from '@/shared/ui/undo-snackbar';
 import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
@@ -116,6 +117,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
   const [pendingUndo, setPendingUndo] = useState<PendingUndoState | null>(null);
   const pendingUndoRef = useRef<PendingUndoState | null>(null);
   const [isUndoing, setIsUndoing] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const ownerId = user?.id ?? null;
@@ -548,47 +550,49 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
   }
 
   const renderFolderCard = (item: FolderListItem) => (
-    <Pressable
-      key={item.id}
-      accessibilityRole="button"
-      accessibilityLabel={`Pasta ${item.name}. ${formatLastModifiedLabel(item.effectiveUpdatedAt, now)}`}
-      accessibilityHint="Toque para abrir a pasta. Toque longo para ver data exata e opções."
-      delayLongPress={380}
-      onPress={() => {
-        router.push({
-          pathname: '/folder/[folderId]',
-          params: { folderId: item.id },
-        });
-      }}
-      onLongPress={() => {
-        setFolderActionsTarget(item);
-      }}
-      style={({ pressed }) => [
-        styles.folderCard,
-        pressed ? styles.folderCardPressed : null,
-      ]}
-    >
-      <View style={styles.folderIconWrap}>
-        <Ionicons name="folder" size={26} color="#1D4ED8" />
-      </View>
-
-      <View style={styles.folderInfo}>
-        <View style={styles.folderTitleRow}>
-          <Text numberOfLines={1} style={styles.folderName}>
-            {item.name}
-          </Text>
-          {item.directSubfolderCount > 0 ? (
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>
-                {item.directSubfolderCount}
-              </Text>
-            </View>
-          ) : null}
+    <View key={item.id} style={styles.folderCard}>
+      {/* Área principal clicável separada do botão de opções para nunca aninhar <button> na Web */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Pasta ${item.name}. ${formatLastModifiedLabel(item.effectiveUpdatedAt, now)}`}
+        accessibilityHint="Toque para abrir a pasta. Toque longo para ver data exata e opções."
+        delayLongPress={380}
+        onPress={() => {
+          router.push({
+            pathname: '/folder/[folderId]',
+            params: { folderId: item.id },
+          });
+        }}
+        onLongPress={() => {
+          setFolderActionsTarget(item);
+        }}
+        style={({ pressed }) => [
+          styles.folderMainTrigger,
+          pressed ? styles.folderCardPressed : null,
+        ]}
+      >
+        <View style={styles.folderIconWrap}>
+          <Ionicons name="folder" size={26} color="#4F46E5" />
         </View>
-        <Text numberOfLines={1} style={styles.folderUpdatedText}>
-          {formatLastModifiedLabel(item.effectiveUpdatedAt, now)}
-        </Text>
-      </View>
+
+        <View style={styles.folderInfo}>
+          <View style={styles.folderTitleRow}>
+            <Text numberOfLines={1} style={styles.folderName}>
+              {item.name}
+            </Text>
+            {item.directSubfolderCount > 0 ? (
+              <View style={styles.countBadge}>
+                <Text style={styles.countBadgeText}>
+                  {item.directSubfolderCount}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Text numberOfLines={1} style={styles.folderUpdatedText}>
+            {formatLastModifiedLabel(item.effectiveUpdatedAt, now)}
+          </Text>
+        </View>
+      </Pressable>
 
       <Pressable
         accessibilityRole="button"
@@ -604,7 +608,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
       >
         <Ionicons name="ellipsis-vertical" size={20} color="#475569" />
       </Pressable>
-    </Pressable>
+    </View>
   );
 
   const undoMessage =
@@ -633,7 +637,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 accessibilityRole="button"
                 accessibilityLabel="Abrir Configurações"
                 onPress={() => {
-                  router.push('/settings');
+                  setIsSettingsOpen((prev) => !prev);
                 }}
                 style={({ pressed }) => [
                   styles.settingsIconButton,
@@ -1079,6 +1083,14 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
         }}
       />
 
+      {/* Caixa suspensa minimalista de Configurações logo abaixo do botão de engrenagem */}
+      <SettingsPopover
+        visible={isSettingsOpen}
+        showAccountSection
+        topOffset={112}
+        onClose={() => setIsSettingsOpen(false)}
+      />
+
       {/* Snackbar flutuante de "Desfazer" unificado */}
       <UndoSnackbar
         visible={pendingUndo !== null}
@@ -1385,6 +1397,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    paddingRight: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  folderMainTrigger: {
+    flex: 1,
+    minHeight: 72,
     paddingLeft: 14,
     paddingRight: 8,
     paddingVertical: 10,
@@ -1393,14 +1413,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   folderCardPressed: {
-    backgroundColor: '#F1F5F9',
-    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
   },
   folderIconWrap: {
     width: 44,
     height: 44,
-    borderRadius: 12,
-    backgroundColor: '#EFF6FF',
+    borderRadius: 13,
+    backgroundColor: '#EEF2FF',
     alignItems: 'center',
     justifyContent: 'center',
   },

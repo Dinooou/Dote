@@ -37,17 +37,7 @@ export function SettingsScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>Desenho e exibição</Text>
 
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: smoothStrokeEnabled }}
-            onPress={() => {
-              void setSmoothStrokeEnabled(!smoothStrokeEnabled);
-            }}
-            style={({ pressed }) => [
-              styles.card,
-              pressed ? styles.cardPressed : null,
-            ]}
-          >
+          <View style={styles.card}>
             <View style={styles.settingTopRow}>
               <View style={styles.settingTitleWrap}>
                 <View style={styles.iconBadge}>
@@ -80,7 +70,7 @@ export function SettingsScreen() {
               originais dos seus desenhos nunca são alterados, inclusive em
               anotações antigas.
             </Text>
-          </Pressable>
+          </View>
         </View>
 
         {/* Seção: Conta */}

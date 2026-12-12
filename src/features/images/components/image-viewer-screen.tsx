@@ -62,6 +62,7 @@ import type {
   ImageFolderTargetOption,
   ImageListItem,
 } from '@/features/images/types';
+import { SettingsPopover } from '@/features/settings/components/settings-popover';
 import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { generateUuid } from '@/shared/utils/uuid';
@@ -149,6 +150,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   });
 
   const [isLayersOpen, setIsLayersOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // Modais de gestão do arquivo de imagem (Renomear, Mover, Excluir)
   const [isActionsOpen, setIsActionsOpen] = useState(false);
@@ -854,10 +856,12 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Configurações (Traço suave)"
-            onPress={() => router.push('/settings')}
+            onPress={() => setIsSettingsOpen((prev) => !prev)}
             style={({ pressed }) => [
               styles.headerRoundBtn,
-              smoothStrokeEnabled ? styles.headerRoundBtnActive : null,
+              smoothStrokeEnabled || isSettingsOpen
+                ? styles.headerRoundBtnActive
+                : null,
               pressed ? styles.headerPillPressed : null,
             ]}
           >
@@ -885,8 +889,8 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }, [
     activeLayer?.name,
     image,
+    isSettingsOpen,
     navigation,
-    router,
     saveStatus,
     smoothStrokeEnabled,
   ]);
@@ -1159,6 +1163,12 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         onRenameLayer={handleRenameLayer}
         onMoveLayerOrder={handleMoveLayerOrder}
         onDeleteLayer={handleDeleteLayer}
+      />
+
+      {/* Caixa suspensa minimalista de Configurações logo abaixo do botão no canto superior */}
+      <SettingsPopover
+        visible={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
       />
 
       {/* Modais de Gestão do Arquivo de Imagem */}
