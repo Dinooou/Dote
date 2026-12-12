@@ -15,24 +15,43 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRouter } from 'expo-router';
 import type {
+  AnnotationPostItItem,
   AnnotationStroke,
-  AnnotationsStrokesPayloadV1,
+  AnnotationTextItem,
+  StrokeTool,
 } from '@/core/supabase/database.types';
-import { DrawingToolbar } from '@/features/annotations/components/drawing-toolbar';
+import { ColorMatrixPickerModal } from '@/features/annotations/components/color-matrix-picker-modal';
+import {
+  DrawingToolbar,
+  isBrushOrEraserTool,
+} from '@/features/annotations/components/drawing-toolbar';
+import { LayersPanelModal } from '@/features/annotations/components/layers-panel-modal';
+import {
+  type PostItDraft,
+  PostItEditorModal,
+} from '@/features/annotations/components/postit-editor-modal';
 import { SkiaStageHost } from '@/features/annotations/components/skia-stage-host';
+import {
+  type TextItemDraft,
+  TextItemEditorModal,
+} from '@/features/annotations/components/text-item-editor-modal';
 import {
   type AnnotationHistoryState,
   appendStrokeToHistory,
+  commitDocumentChange,
   createAnnotationHistory,
-  eraseStrokeFromHistory,
   redoAnnotationHistory,
+  serializeDocumentToPayload,
   undoAnnotationHistory,
+  updateDocumentSelectionOnly,
 } from '@/features/annotations/history';
 import { getAnnotationsRepository } from '@/features/annotations/repository';
 import {
+  type AnnotationDocument,
+  type BrushSettings,
+  type BrushSettingsMap,
+  DEFAULT_BRUSH_SETTINGS,
   type EditorTool,
-  HIGHLIGHTER_WIDTH_PRESETS,
-  PEN_WIDTH_PRESETS,
 } from '@/features/annotations/types';
 import { useAuth } from '@/features/auth/auth-context';
 import { ImageActionsModal } from '@/features/images/components/image-actions-modal';
@@ -48,6 +67,7 @@ import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
 import { useNowTicker } from '@/shared/utils/use-now-ticker';
+import { generateUuid } from '@/shared/utils/uuid';
 
 export interface ImageViewerScreenProps {
   imageId: string;
@@ -67,22 +87,46 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 
   const [image, setImage] = useState<ImageListItem | null>(null);
   const [history, setHistory] = useState<AnnotationHistoryState>(() =>
-    createAnnotationHistory([]),
+    createAnnotationHistory(null),
   );
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>(
-    'idle',
-  );
+  const [saveStatus, setSaveStatus] = useState<
+    'idle' | 'saving' | 'saved' | 'error'
+  >('idle');
 
-  // Estado das ferramentas de desenho (lembrando cor e espessura separadas para caneta vs marca-texto)
+  // Ferramentas estilo Sketchbook: cada pincel/borracha lembra sua própria cor, espessura, dureza e opacidade
   const [activeTool, setActiveTool] = useState<EditorTool>('pen');
-  const [penColor, setPenColor] = useState<string>('#1D4ED8');
-  const [penWidth, setPenWidth] = useState<number>(PEN_WIDTH_PRESETS[1].width);
-  const [highlighterColor, setHighlighterColor] = useState<string>('#FACC15');
-  const [highlighterWidth, setHighlighterWidth] = useState<number>(
-    HIGHLIGHTER_WIDTH_PRESETS[1].width,
-  );
+  const [lastBrushTool, setLastBrushTool] = useState<StrokeTool>('pen');
+  const [brushMap, setBrushMap] = useState<BrushSettingsMap>(() => ({
+    pen: { ...DEFAULT_BRUSH_SETTINGS.pen },
+    pencil: { ...DEFAULT_BRUSH_SETTINGS.pencil },
+    brush: { ...DEFAULT_BRUSH_SETTINGS.brush },
+    highlighter: { ...DEFAULT_BRUSH_SETTINGS.highlighter },
+    eraser: { ...DEFAULT_BRUSH_SETTINGS.eraser },
+  }));
+
+  // Modais de recursos do Sketchbook (Matriz de Cor, Camadas, Texto Rich e Post-its)
+  const [isColorMatrixOpen, setIsColorMatrixOpen] = useState(false);
+  const [isLayersOpen, setIsLayersOpen] = useState(false);
+  const [textModalState, setTextModalState] = useState<{
+    visible: boolean;
+    coords: { x: number; y: number } | null;
+    existingItem: AnnotationTextItem | null;
+  }>({
+    visible: false,
+    coords: null,
+    existingItem: null,
+  });
+  const [postItModalState, setPostItModalState] = useState<{
+    visible: boolean;
+    coords: { x: number; y: number } | null;
+    existingItem: AnnotationPostItItem | null;
+  }>({
+    visible: false,
+    coords: null,
+    existingItem: null,
+  });
 
   // Modais de gestão da imagem
   const [isActionsOpen, setIsActionsOpen] = useState(false);
@@ -93,19 +137,45 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 
   const pendingPurgeRef = useRef<DeletedImageSnapshot | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dirtyStrokesRef = useRef<AnnotationStroke[] | null>(null);
+  const dirtyDocRef = useRef<AnnotationDocument | null>(null);
 
   const ownerId = user?.id ?? null;
 
-  const persistStrokesNow = useCallback(
-    async (strokesToSave: AnnotationStroke[]) => {
+  const currentStrokeTool: StrokeTool = isBrushOrEraserTool(activeTool)
+    ? activeTool
+    : lastBrushTool;
+  const activeBrushSettings = brushMap[currentStrokeTool];
+
+  const handleSelectTool = useCallback((tool: EditorTool) => {
+    setActiveTool(tool);
+    if (isBrushOrEraserTool(tool)) {
+      setLastBrushTool(tool);
+    }
+  }, []);
+
+  const handleUpdateBrush = useCallback(
+    (patch: Partial<BrushSettings>) => {
+      setBrushMap((prev) => ({
+        ...prev,
+        [currentStrokeTool]: {
+          ...prev[currentStrokeTool],
+          ...patch,
+        },
+      }));
+    },
+    [currentStrokeTool],
+  );
+
+  // ---------------------------------------------------------------------------
+  // Persistência automática (Debounce 450 ms + Flush ao sair da tela)
+  // ---------------------------------------------------------------------------
+
+  const persistDocumentNow = useCallback(
+    async (docToSave: AnnotationDocument) => {
       if (!ownerId) {
         return;
       }
-      const payload: AnnotationsStrokesPayloadV1 = {
-        version: 1,
-        strokes: strokesToSave,
-      };
+      const payload = serializeDocumentToPayload(docToSave);
       setSaveStatus('saving');
       try {
         const saved = await annotationsRepository.saveStrokes({
@@ -130,8 +200,8 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   );
 
   const scheduleDebouncedSave = useCallback(
-    (nextStrokes: AnnotationStroke[]) => {
-      dirtyStrokesRef.current = nextStrokes;
+    (nextDoc: AnnotationDocument) => {
+      dirtyDocRef.current = nextDoc;
       setSaveStatus('saving');
 
       if (debounceTimerRef.current) {
@@ -140,18 +210,16 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 
       debounceTimerRef.current = setTimeout(() => {
         debounceTimerRef.current = null;
-        const snapshot = dirtyStrokesRef.current;
-        dirtyStrokesRef.current = null;
+        const snapshot = dirtyDocRef.current;
+        dirtyDocRef.current = null;
         if (snapshot) {
-          void persistStrokesNow(snapshot);
+          void persistDocumentNow(snapshot);
         }
       }, SAVE_DEBOUNCE_MS);
     },
-    [persistStrokesNow],
+    [persistDocumentNow],
   );
 
-  // Ao sair da tela: descarrega imediatamente qualquer salvamento pendente (flush)
-  // e consolida eventual limpeza de binário caso a imagem tenha sido excluída.
   useEffect(() => {
     return () => {
       if (debounceTimerRef.current) {
@@ -159,13 +227,13 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         debounceTimerRef.current = null;
       }
 
-      const unsaved = dirtyStrokesRef.current;
-      if (unsaved && ownerId && !pendingPurgeRef.current) {
-        dirtyStrokesRef.current = null;
+      const unsavedDoc = dirtyDocRef.current;
+      if (unsavedDoc && ownerId && !pendingPurgeRef.current) {
+        dirtyDocRef.current = null;
         void annotationsRepository.saveStrokes({
           ownerId,
           imageId,
-          payload: { version: 1, strokes: unsaved },
+          payload: serializeDocumentToPayload(unsavedDoc),
         });
       }
 
@@ -198,9 +266,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         navigation.setOptions({ title: loadedImage.name });
       }
 
-      setHistory(
-        createAnnotationHistory(loadedAnnotation?.strokes.strokes ?? []),
-      );
+      setHistory(createAnnotationHistory(loadedAnnotation?.strokes ?? null));
       setSaveStatus('idle');
     } catch (err) {
       setErrorMessage(
@@ -218,13 +284,13 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }, [loadInitialData]);
 
   // ---------------------------------------------------------------------------
-  // Handlers de edição (Commit, Erase, Undo, Redo)
+  // Mutação de documento com suporte a Desfazer / Refazer
   // ---------------------------------------------------------------------------
 
-  const handleCommitStroke = useCallback(
-    (stroke: AnnotationStroke) => {
+  const applyCommittedChange = useCallback(
+    (updater: (doc: AnnotationDocument) => AnnotationDocument) => {
       setHistory((prev) => {
-        const next = appendStrokeToHistory(prev, stroke);
+        const next = commitDocumentChange(prev, updater);
         if (next !== prev) {
           scheduleDebouncedSave(next.present);
         }
@@ -234,14 +300,27 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
     [scheduleDebouncedSave],
   );
 
-  const handleEraseStroke = useCallback(
-    (strokeId: string) => {
+  const handleCommitStroke = useCallback(
+    (stroke: AnnotationStroke) => {
       setHistory((prev) => {
-        const { nextState, didErase } = eraseStrokeFromHistory(prev, strokeId);
-        if (didErase) {
-          scheduleDebouncedSave(nextState.present);
+        // Se o usuário desenhar em uma camada que estava oculta, torna-a visível automaticamente
+        const targetLayerId = stroke.layerId ?? prev.present.activeLayerId;
+        const baseState = prev.present.layers.some(
+          (l) => l.id === targetLayerId && !l.visible,
+        )
+          ? updateDocumentSelectionOnly(prev, (doc) => ({
+              ...doc,
+              layers: doc.layers.map((l) =>
+                l.id === targetLayerId ? { ...l, visible: true } : l,
+              ),
+            }))
+          : prev;
+
+        const next = appendStrokeToHistory(baseState, stroke);
+        if (next !== prev) {
+          scheduleDebouncedSave(next.present);
         }
-        return nextState;
+        return next;
       });
     },
     [scheduleDebouncedSave],
@@ -266,6 +345,278 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
       return next;
     });
   }, [scheduleDebouncedSave]);
+
+  // ---------------------------------------------------------------------------
+  // Operações de Camadas (Layers)
+  // ---------------------------------------------------------------------------
+
+  const handleSelectLayer = useCallback(
+    (layerId: string) => {
+      setHistory((prev) => {
+        if (prev.present.activeLayerId === layerId) {
+          return prev;
+        }
+        const next = updateDocumentSelectionOnly(prev, (doc) => ({
+          ...doc,
+          activeLayerId: layerId,
+        }));
+        scheduleDebouncedSave(next.present);
+        return next;
+      });
+    },
+    [scheduleDebouncedSave],
+  );
+
+  const handleAddLayer = useCallback(() => {
+    applyCommittedChange((doc) => {
+      const newLayer = {
+        id: generateUuid(),
+        name: `Camada ${doc.layers.length + 1}`,
+        visible: true,
+        opacity: 1,
+      };
+      return {
+        ...doc,
+        layers: [...doc.layers, newLayer],
+        activeLayerId: newLayer.id,
+      };
+    });
+  }, [applyCommittedChange]);
+
+  const handleToggleLayerVisibility = useCallback(
+    (layerId: string) => {
+      applyCommittedChange((doc) => ({
+        ...doc,
+        layers: doc.layers.map((layer) =>
+          layer.id === layerId ? { ...layer, visible: !layer.visible } : layer,
+        ),
+      }));
+    },
+    [applyCommittedChange],
+  );
+
+  const handleChangeLayerOpacity = useCallback(
+    (layerId: string, opacity: number) => {
+      const clamped = Math.max(0, Math.min(1, Number(opacity.toFixed(2))));
+      applyCommittedChange((doc) => ({
+        ...doc,
+        layers: doc.layers.map((layer) =>
+          layer.id === layerId ? { ...layer, opacity: clamped } : layer,
+        ),
+      }));
+    },
+    [applyCommittedChange],
+  );
+
+  const handleRenameLayer = useCallback(
+    (layerId: string, newName: string) => {
+      applyCommittedChange((doc) => ({
+        ...doc,
+        layers: doc.layers.map((layer) =>
+          layer.id === layerId ? { ...layer, name: newName } : layer,
+        ),
+      }));
+    },
+    [applyCommittedChange],
+  );
+
+  const handleMoveLayerOrder = useCallback(
+    (layerId: string, direction: 'up' | 'down') => {
+      applyCommittedChange((doc) => {
+        const index = doc.layers.findIndex((l) => l.id === layerId);
+        if (index < 0) {
+          return doc;
+        }
+        // Em `doc.layers`, índice 0 = fundo e último índice = topo visual
+        const swapWith = direction === 'up' ? index + 1 : index - 1;
+        if (swapWith < 0 || swapWith >= doc.layers.length) {
+          return doc;
+        }
+        const reordered = [...doc.layers];
+        const current = reordered[index]!;
+        reordered[index] = reordered[swapWith]!;
+        reordered[swapWith] = current;
+        return {
+          ...doc,
+          layers: reordered,
+        };
+      });
+    },
+    [applyCommittedChange],
+  );
+
+  const handleDeleteLayer = useCallback(
+    (layerId: string) => {
+      applyCommittedChange((doc) => {
+        if (doc.layers.length <= 1) {
+          return doc;
+        }
+        const remainingLayers = doc.layers.filter((l) => l.id !== layerId);
+        const nextActiveId =
+          doc.activeLayerId === layerId
+            ? remainingLayers[remainingLayers.length - 1]!.id
+            : doc.activeLayerId;
+
+        return {
+          layers: remainingLayers,
+          activeLayerId: nextActiveId,
+          strokes: doc.strokes.filter((s) => s.layerId !== layerId),
+          textItems: doc.textItems.filter((t) => t.layerId !== layerId),
+          postItItems: doc.postItItems.filter((p) => p.layerId !== layerId),
+        };
+      });
+    },
+    [applyCommittedChange],
+  );
+
+  // ---------------------------------------------------------------------------
+  // Operações de Textos Editáveis (Título 1/2/3/Texto, Fonte, Cor, Fundo)
+  // ---------------------------------------------------------------------------
+
+  const handleSaveTextDraft = useCallback(
+    (draft: TextItemDraft) => {
+      const editing = textModalState.existingItem;
+      const coords = textModalState.coords;
+
+      applyCommittedChange((doc) => {
+        if (editing) {
+          return {
+            ...doc,
+            textItems: doc.textItems.map((item) =>
+              item.id === editing.id ? { ...item, ...draft } : item,
+            ),
+          };
+        }
+
+        const newItem: AnnotationTextItem = {
+          id: generateUuid(),
+          layerId: doc.activeLayerId,
+          x: Math.round((coords?.x ?? 40) * 100) / 100,
+          y: Math.round((coords?.y ?? 40) * 100) / 100,
+          ...draft,
+        };
+        return {
+          ...doc,
+          layers: doc.layers.map((l) =>
+            l.id === doc.activeLayerId ? { ...l, visible: true } : l,
+          ),
+          textItems: [...doc.textItems, newItem],
+        };
+      });
+    },
+    [applyCommittedChange, textModalState.coords, textModalState.existingItem],
+  );
+
+  const handleDeleteTextItem = useCallback(
+    (id: string) => {
+      applyCommittedChange((doc) => ({
+        ...doc,
+        textItems: doc.textItems.filter((item) => item.id !== id),
+      }));
+    },
+    [applyCommittedChange],
+  );
+
+  const handleMoveTextItem = useCallback(
+    (id: string, nextX: number, nextY: number) => {
+      applyCommittedChange((doc) => ({
+        ...doc,
+        textItems: doc.textItems.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                x: Math.round(nextX * 100) / 100,
+                y: Math.round(nextY * 100) / 100,
+              }
+            : item,
+        ),
+      }));
+    },
+    [applyCommittedChange],
+  );
+
+  // ---------------------------------------------------------------------------
+  // Operações de Post-its / Stickers
+  // ---------------------------------------------------------------------------
+
+  const handleSavePostItDraft = useCallback(
+    (draft: PostItDraft) => {
+      const editing = postItModalState.existingItem;
+      const coords = postItModalState.coords;
+
+      applyCommittedChange((doc) => {
+        if (editing) {
+          return {
+            ...doc,
+            postItItems: doc.postItItems.map((item) =>
+              item.id === editing.id ? { ...item, ...draft } : item,
+            ),
+          };
+        }
+
+        const newItem: AnnotationPostItItem = {
+          id: generateUuid(),
+          layerId: doc.activeLayerId,
+          x: Math.round((coords?.x ?? 40) * 100) / 100,
+          y: Math.round((coords?.y ?? 40) * 100) / 100,
+          collapsed: false,
+          ...draft,
+        };
+        return {
+          ...doc,
+          layers: doc.layers.map((l) =>
+            l.id === doc.activeLayerId ? { ...l, visible: true } : l,
+          ),
+          postItItems: [...doc.postItItems, newItem],
+        };
+      });
+    },
+    [
+      applyCommittedChange,
+      postItModalState.coords,
+      postItModalState.existingItem,
+    ],
+  );
+
+  const handleDeletePostItItem = useCallback(
+    (id: string) => {
+      applyCommittedChange((doc) => ({
+        ...doc,
+        postItItems: doc.postItItems.filter((item) => item.id !== id),
+      }));
+    },
+    [applyCommittedChange],
+  );
+
+  const handleMovePostItItem = useCallback(
+    (id: string, nextX: number, nextY: number) => {
+      applyCommittedChange((doc) => ({
+        ...doc,
+        postItItems: doc.postItItems.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                x: Math.round(nextX * 100) / 100,
+                y: Math.round(nextY * 100) / 100,
+              }
+            : item,
+        ),
+      }));
+    },
+    [applyCommittedChange],
+  );
+
+  const handleTogglePostItCollapsed = useCallback(
+    (id: string) => {
+      applyCommittedChange((doc) => ({
+        ...doc,
+        postItItems: doc.postItItems.map((item) =>
+          item.id === id ? { ...item, collapsed: !item.collapsed } : item,
+        ),
+      }));
+    },
+    [applyCommittedChange],
+  );
 
   // ---------------------------------------------------------------------------
   // Ações de metadados da imagem (Renomear, Mover, Excluir)
@@ -304,7 +655,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
       }
-      dirtyStrokesRef.current = null;
+      dirtyDocRef.current = null;
 
       const snapshot = await imagesRepository.softDeleteImage({
         ownerId,
@@ -327,7 +678,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   if (isLoading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#60A5FA" />
+        <ActivityIndicator size="large" color="#1D4ED8" />
         <Text style={styles.loadingText}>Carregando anotação...</Text>
       </View>
     );
@@ -336,7 +687,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   if (!image) {
     return (
       <View style={styles.centered}>
-        <Ionicons name="image-outline" size={44} color="#94A3B8" />
+        <Ionicons name="image-outline" size={44} color="#64748B" />
         <Text style={styles.emptyTitle}>Imagem não encontrada</Text>
         <PrimaryButton
           title="Voltar"
@@ -353,10 +704,9 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }
 
   const displayUri = image.fullImageUrl ?? image.thumbnailUrl;
-  const activeColor =
-    activeTool === 'highlighter' ? highlighterColor : penColor;
-  const activeWidth =
-    activeTool === 'highlighter' ? highlighterWidth : penWidth;
+  const doc = history.present;
+  const activeLayer =
+    doc.layers.find((l) => l.id === doc.activeLayerId) ?? doc.layers[0];
 
   const saveBadgeLabel =
     saveStatus === 'saving'
@@ -369,7 +719,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 
   return (
     <View style={styles.screen}>
-      {/* Barra superior informativa: Última alteração + status de salvamento + Configurações + Opções */}
+      {/* Barra superior clara unificada com o restante do aplicativo */}
       <View style={styles.topMetaBar}>
         <Pressable
           accessibilityRole="button"
@@ -377,7 +727,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
           onLongPress={() => setIsActionsOpen(true)}
           style={styles.metaTextWrap}
         >
-          <Ionicons name="time-outline" size={15} color="#CBD5E1" />
+          <Ionicons name="time-outline" size={15} color="#64748B" />
           <Text numberOfLines={1} style={styles.metaText}>
             {formatLastModifiedLabel(image.effectiveUpdatedAt, now)}
             {saveBadgeLabel ? ` · ${saveBadgeLabel}` : ''}
@@ -387,19 +737,35 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         <View style={styles.topRightActions}>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Gerenciar camadas"
+            onPress={() => setIsLayersOpen(true)}
+            style={({ pressed }) => [
+              styles.activeLayerChip,
+              pressed ? styles.headerBtnPressed : null,
+            ]}
+          >
+            <Ionicons name="layers-outline" size={15} color="#1D4ED8" />
+            <Text numberOfLines={1} style={styles.activeLayerChipText}>
+              {activeLayer?.name ?? 'Camada 1'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Abrir Configurações (Traço suave)"
             onPress={() => {
               router.push('/settings');
             }}
             style={({ pressed }) => [
               styles.iconHeaderButton,
-              pressed ? styles.optionsPressed : null,
+              smoothStrokeEnabled ? styles.iconHeaderButtonActive : null,
+              pressed ? styles.headerBtnPressed : null,
             ]}
           >
             <Ionicons
               name={smoothStrokeEnabled ? 'brush' : 'settings-outline'}
               size={19}
-              color={smoothStrokeEnabled ? '#60A5FA' : '#F8FAFC'}
+              color={smoothStrokeEnabled ? '#1D4ED8' : '#334155'}
             />
           </Pressable>
 
@@ -409,10 +775,10 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
             onPress={() => setIsActionsOpen(true)}
             style={({ pressed }) => [
               styles.optionsButton,
-              pressed ? styles.optionsPressed : null,
+              pressed ? styles.headerBtnPressed : null,
             ]}
           >
-            <Ionicons name="ellipsis-horizontal" size={20} color="#F8FAFC" />
+            <Ionicons name="ellipsis-horizontal" size={20} color="#334155" />
           </Pressable>
         </View>
       </View>
@@ -423,20 +789,53 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         </View>
       ) : null}
 
-      {/* Palco principal do Skia: imagem original ao fundo + camada editável de traços */}
+      {/* Mesa de desenho clara Skia: imagem original intacta + camadas isoladas + textos + post-its */}
       <View style={styles.canvasArea}>
         {displayUri ? (
           <SkiaStageHost
             imageUri={displayUri}
             imageWidth={image.width}
             imageHeight={image.height}
-            strokes={history.present}
+            layers={doc.layers}
+            activeLayerId={doc.activeLayerId}
+            strokes={doc.strokes}
+            textItems={doc.textItems}
+            postItItems={doc.postItItems}
             activeTool={activeTool}
-            activeColor={activeColor}
-            activeWidth={activeWidth}
+            brushSettings={activeBrushSettings}
             smoothStrokeEnabled={smoothStrokeEnabled}
             onCommitStroke={handleCommitStroke}
-            onEraseStroke={handleEraseStroke}
+            onRequestAddTextAt={(imageX, imageY) => {
+              setTextModalState({
+                visible: true,
+                coords: { x: imageX, y: imageY },
+                existingItem: null,
+              });
+            }}
+            onRequestEditText={(item) => {
+              setTextModalState({
+                visible: true,
+                coords: null,
+                existingItem: item,
+              });
+            }}
+            onMoveTextItem={handleMoveTextItem}
+            onRequestAddPostItAt={(imageX, imageY) => {
+              setPostItModalState({
+                visible: true,
+                coords: { x: imageX, y: imageY },
+                existingItem: null,
+              });
+            }}
+            onRequestEditPostIt={(item) => {
+              setPostItModalState({
+                visible: true,
+                coords: null,
+                existingItem: item,
+              });
+            }}
+            onMovePostItItem={handleMovePostItItem}
+            onTogglePostItCollapsed={handleTogglePostItCollapsed}
           />
         ) : (
           <View style={styles.centered}>
@@ -447,32 +846,79 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         )}
       </View>
 
-      {/* Barra inferior de ferramentas de desenho */}
+      {/* Barra inferior de ferramentas Sketchbook */}
       <DrawingToolbar
         activeTool={activeTool}
-        activeColor={activeColor}
-        activeWidth={activeWidth}
+        brushSettings={activeBrushSettings}
+        layerCount={doc.layers.length}
+        activeLayerName={activeLayer?.name ?? 'Camada 1'}
         canUndo={history.undoStack.length > 0}
         canRedo={history.redoStack.length > 0}
-        onSelectTool={setActiveTool}
-        onSelectColor={(hex) => {
-          if (activeTool === 'highlighter') {
-            setHighlighterColor(hex);
-          } else {
-            setPenColor(hex);
-          }
-        }}
-        onSelectWidth={(w) => {
-          if (activeTool === 'highlighter') {
-            setHighlighterWidth(w);
-          } else {
-            setPenWidth(w);
-          }
-        }}
+        onSelectTool={handleSelectTool}
+        onUpdateBrush={handleUpdateBrush}
+        onOpenColorMatrix={() => setIsColorMatrixOpen(true)}
+        onOpenLayers={() => setIsLayersOpen(true)}
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
 
+      {/* Modal de Matriz e Escala de Cores do Pincel */}
+      <ColorMatrixPickerModal
+        visible={isColorMatrixOpen}
+        title="Cor do pincel"
+        initialColor={activeBrushSettings.color}
+        onClose={() => setIsColorMatrixOpen(false)}
+        onSelectColor={(color) => {
+          handleUpdateBrush({ color });
+        }}
+      />
+
+      {/* Modal de Camadas (Layers) com Opacidade Individual */}
+      <LayersPanelModal
+        visible={isLayersOpen}
+        layers={doc.layers}
+        activeLayerId={doc.activeLayerId}
+        onClose={() => setIsLayersOpen(false)}
+        onSelectLayer={handleSelectLayer}
+        onAddLayer={handleAddLayer}
+        onToggleVisibility={handleToggleLayerVisibility}
+        onChangeLayerOpacity={handleChangeLayerOpacity}
+        onRenameLayer={handleRenameLayer}
+        onMoveLayerOrder={handleMoveLayerOrder}
+        onDeleteLayer={handleDeleteLayer}
+      />
+
+      {/* Modal de Texto Editável (Título 1/2/3/Texto, Fonte, Tamanho, Cor e Fundo) */}
+      <TextItemEditorModal
+        visible={textModalState.visible}
+        existingItem={textModalState.existingItem}
+        onClose={() =>
+          setTextModalState({
+            visible: false,
+            coords: null,
+            existingItem: null,
+          })
+        }
+        onSave={handleSaveTextDraft}
+        onDelete={handleDeleteTextItem}
+      />
+
+      {/* Modal de Post-it / Sticker Editável */}
+      <PostItEditorModal
+        visible={postItModalState.visible}
+        existingItem={postItModalState.existingItem}
+        onClose={() =>
+          setPostItModalState({
+            visible: false,
+            coords: null,
+            existingItem: null,
+          })
+        }
+        onSave={handleSavePostItDraft}
+        onDelete={handleDeletePostItItem}
+      />
+
+      {/* Modais de Gestão da Imagem */}
       <ImageActionsModal
         image={isActionsOpen ? image : null}
         onClose={() => setIsActionsOpen(false)}
@@ -531,11 +977,11 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F8FAFC',
   },
   centered: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -543,62 +989,91 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 15,
-    color: '#CBD5E1',
+    color: '#475569',
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#F8FAFC',
+    color: '#0F172A',
   },
   topMetaBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: '#1E293B',
+    paddingVertical: 7,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
     gap: 10,
   },
   metaTextWrap: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   metaText: {
     fontSize: 13,
-    color: '#E2E8F0',
+    color: '#475569',
     fontWeight: '500',
   },
   topRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+  },
+  activeLayerChip: {
+    maxWidth: 130,
+    minHeight: 40,
+    paddingHorizontal: 10,
+    borderRadius: 11,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  activeLayerChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D4ED8',
   },
   iconHeaderButton: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: 11,
-    backgroundColor: '#334155',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  iconHeaderButtonActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
   },
   optionsButton: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: 11,
-    backgroundColor: '#334155',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  optionsPressed: {
-    backgroundColor: '#475569',
+  headerBtnPressed: {
+    backgroundColor: '#E2E8F0',
   },
   errorBox: {
     margin: 12,
     backgroundColor: '#FEF2F2',
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FECACA',
     padding: 12,
   },
   errorText: {

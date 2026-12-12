@@ -15,7 +15,7 @@ export function SkiaStageHost(props: SkiaAnnotationStageProps) {
       componentProps={props}
       fallback={
         <View style={styles.fallback}>
-          <ActivityIndicator size="large" color="#60A5FA" />
+          <ActivityIndicator size="large" color="#1D4ED8" />
           <Text style={styles.fallbackText}>
             Inicializando motor gráfico Skia (CanvasKit)...
           </Text>
@@ -28,7 +28,7 @@ export function SkiaStageHost(props: SkiaAnnotationStageProps) {
 const styles = StyleSheet.create({
   fallback: {
     flex: 1,
-    backgroundColor: '#0B1120',
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
   },
   fallbackText: {
     fontSize: 14,
-    color: '#CBD5E1',
+    color: '#475569',
     textAlign: 'center',
   },
 });

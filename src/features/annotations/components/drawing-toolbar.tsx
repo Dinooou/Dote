@@ -1,383 +1,525 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import type { StrokeTool } from '@/core/supabase/database.types';
 import {
-  DRAWING_PALETTE,
+  type BrushSettings,
   type EditorTool,
-  HIGHLIGHTER_WIDTH_PRESETS,
-  PEN_WIDTH_PRESETS,
+  MAX_BRUSH_WIDTH,
+  MIN_BRUSH_WIDTH,
+  QUICK_COLOR_SWATCHES,
 } from '@/features/annotations/types';
+import { NumericSliderRow } from '@/shared/ui/numeric-slider-row';
 
 export interface DrawingToolbarProps {
   activeTool: EditorTool;
-  activeColor: string;
-  activeWidth: number;
+  brushSettings: BrushSettings;
+  layerCount: number;
+  activeLayerName: string;
   canUndo: boolean;
   canRedo: boolean;
   onSelectTool: (tool: EditorTool) => void;
-  onSelectColor: (hex: string) => void;
-  onSelectWidth: (width: number) => void;
+  onUpdateBrush: (patch: Partial<BrushSettings>) => void;
+  onOpenColorMatrix: () => void;
+  onOpenLayers: () => void;
   onUndo: () => void;
   onRedo: () => void;
 }
 
+const TOOL_ITEMS: {
+  id: EditorTool;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { id: 'pen', label: 'Caneta', icon: 'pencil' },
+  { id: 'pencil', label: 'Lápis', icon: 'create-outline' },
+  { id: 'brush', label: 'Pincel', icon: 'brush' },
+  { id: 'highlighter', label: 'Marca-texto', icon: 'color-wand-outline' },
+  { id: 'eraser', label: 'Borracha', icon: 'tablet-landscape-outline' },
+  { id: 'text', label: 'Texto', icon: 'text' },
+  { id: 'postit', label: 'Post-it', icon: 'document-text-outline' },
+];
+
+export function isBrushOrEraserTool(tool: EditorTool): tool is StrokeTool {
+  return (
+    tool === 'pen' ||
+    tool === 'pencil' ||
+    tool === 'brush' ||
+    tool === 'highlighter' ||
+    tool === 'eraser'
+  );
+}
+
 export function DrawingToolbar({
   activeTool,
-  activeColor,
-  activeWidth,
+  brushSettings,
+  layerCount,
+  activeLayerName,
   canUndo,
   canRedo,
   onSelectTool,
-  onSelectColor,
-  onSelectWidth,
+  onUpdateBrush,
+  onOpenColorMatrix,
+  onOpenLayers,
   onUndo,
   onRedo,
 }: DrawingToolbarProps) {
-  const widthPresets =
-    activeTool === 'highlighter'
-      ? HIGHLIGHTER_WIDTH_PRESETS
-      : PEN_WIDTH_PRESETS;
+  const [isBrushPanelExpanded, setIsBrushPanelExpanded] = useState(false);
+
+  const isBrush = isBrushOrEraserTool(activeTool);
+  const isEraser = activeTool === 'eraser';
 
   return (
     <View style={styles.container}>
-      {/* Linha 1: Ferramentas + Desfazer / Refazer (todos os alvos >= 48 dp — RNF04) */}
-      <View style={styles.topRow}>
-        <View style={styles.toolsGroup}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Caneta"
-            accessibilityState={{ selected: activeTool === 'pen' }}
-            onPress={() => onSelectTool('pen')}
-            style={[
-              styles.toolButton,
-              activeTool === 'pen' ? styles.toolButtonActive : null,
-            ]}
-          >
-            <Ionicons
-              name="pencil"
-              size={19}
-              color={activeTool === 'pen' ? '#FFFFFF' : '#CBD5E1'}
-            />
-            <Text
-              style={[
-                styles.toolLabel,
-                activeTool === 'pen' ? styles.toolLabelActive : null,
-              ]}
-            >
-              Caneta
+      {/* Painel expansível de parâmetros finos do pincel (Espessura, Dureza e Opacidade com Slider + Número) */}
+      {isBrush && isBrushPanelExpanded ? (
+        <View style={styles.slidersDrawer}>
+          <View style={styles.drawerHeader}>
+            <Text style={styles.drawerTitle}>
+              Ajustes de{' '}
+              {TOOL_ITEMS.find((t) => t.id === activeTool)?.label ?? 'Pincel'}
             </Text>
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setIsBrushPanelExpanded(false)}
+              style={styles.closeDrawerBtn}
+            >
+              <Ionicons name="chevron-down" size={18} color="#475569" />
+              <Text style={styles.closeDrawerText}>Recolher</Text>
+            </Pressable>
+          </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Marca-texto"
-            accessibilityState={{ selected: activeTool === 'highlighter' }}
-            onPress={() => onSelectTool('highlighter')}
-            style={[
-              styles.toolButton,
-              activeTool === 'highlighter' ? styles.toolButtonActive : null,
-            ]}
-          >
-            <Ionicons
-              name="color-wand"
-              size={19}
-              color={activeTool === 'highlighter' ? '#FFFFFF' : '#CBD5E1'}
-            />
-            <Text
-              style={[
-                styles.toolLabel,
-                activeTool === 'highlighter' ? styles.toolLabelActive : null,
-              ]}
-            >
-              Marca-texto
-            </Text>
-          </Pressable>
+          <NumericSliderRow
+            label="Espessura da linha"
+            value={brushSettings.width}
+            min={MIN_BRUSH_WIDTH}
+            max={MAX_BRUSH_WIDTH}
+            step={0.5}
+            unit="px"
+            onChange={(width) => onUpdateBrush({ width })}
+          />
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Borracha"
-            accessibilityState={{ selected: activeTool === 'eraser' }}
-            onPress={() => onSelectTool('eraser')}
-            style={[
-              styles.toolButton,
-              activeTool === 'eraser' ? styles.toolButtonEraserActive : null,
-            ]}
-          >
-            <Ionicons
-              name="backspace-outline"
-              size={20}
-              color={activeTool === 'eraser' ? '#FFFFFF' : '#CBD5E1'}
-            />
-            <Text
-              style={[
-                styles.toolLabel,
-                activeTool === 'eraser' ? styles.toolLabelActive : null,
-              ]}
-            >
-              Borracha
-            </Text>
-          </Pressable>
+          <NumericSliderRow
+            label="Dureza da ponta"
+            value={Math.round(brushSettings.hardness * 100)}
+            min={0}
+            max={100}
+            step={1}
+            unit="%"
+            onChange={(pct) => onUpdateBrush({ hardness: pct / 100 })}
+          />
+
+          <NumericSliderRow
+            label={isEraser ? 'Força / Opacidade da borracha' : 'Opacidade'}
+            value={Math.round(brushSettings.opacity * 100)}
+            min={5}
+            max={100}
+            step={1}
+            unit="%"
+            onChange={(pct) => onUpdateBrush({ opacity: pct / 100 })}
+          />
         </View>
+      ) : null}
 
-        <View style={styles.historyGroup}>
+      {/* Linha de Cor, Resumo de Espessura/Dureza/Opacidade e Camada Ativa */}
+      {isBrush ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.subBarRow}
+        >
+          {/* Botão que abre o resumo/sliders de Espessura, Dureza e Opacidade */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Desfazer traço"
+            accessibilityLabel="Ajustar espessura, dureza e opacidade"
+            onPress={() => setIsBrushPanelExpanded((prev) => !prev)}
+            style={[
+              styles.brushSummaryPill,
+              isBrushPanelExpanded ? styles.brushSummaryPillActive : null,
+            ]}
+          >
+            <View
+              style={[
+                styles.tipPreviewDot,
+                {
+                  width: Math.min(20, Math.max(5, brushSettings.width * 0.45)),
+                  height: Math.min(20, Math.max(5, brushSettings.width * 0.45)),
+                  backgroundColor: isEraser ? '#94A3B8' : brushSettings.color,
+                  opacity: Math.max(0.25, brushSettings.opacity),
+                },
+              ]}
+            />
+            <Text style={styles.brushSummaryText}>
+              {brushSettings.width}px · Dur.{' '}
+              {Math.round(brushSettings.hardness * 100)}% · Opac.{' '}
+              {Math.round(brushSettings.opacity * 100)}%
+            </Text>
+            <Ionicons
+              name={isBrushPanelExpanded ? 'chevron-down' : 'options-outline'}
+              size={16}
+              color="#1D4ED8"
+            />
+          </Pressable>
+
+          {/* Seletor de Cor (Matriz 2D + Escala + Amostras rápidas) */}
+          {!isEraser ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Abrir matriz e escala de cores"
+                onPress={onOpenColorMatrix}
+                style={styles.matrixTriggerBtn}
+              >
+                <View
+                  style={[
+                    styles.activeColorCircle,
+                    { backgroundColor: brushSettings.color },
+                  ]}
+                />
+                <Text style={styles.matrixTriggerText}>Matriz</Text>
+              </Pressable>
+
+              <View style={styles.quickColorsGroup}>
+                {QUICK_COLOR_SWATCHES.map((hex) => {
+                  const selected =
+                    brushSettings.color.toUpperCase() === hex.toUpperCase();
+                  return (
+                    <Pressable
+                      key={hex}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cor rápida ${hex}`}
+                      onPress={() => onUpdateBrush({ color: hex })}
+                      style={styles.swatchTouch}
+                    >
+                      <View
+                        style={[
+                          styles.swatchDot,
+                          { backgroundColor: hex },
+                          selected ? styles.swatchDotSelected : null,
+                        ]}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      ) : (
+        <View style={styles.overlayToolHintBar}>
+          <Ionicons
+            name="hand-left-outline"
+            size={17}
+            color="#1D4ED8"
+          />
+          <Text style={styles.overlayToolHintText}>
+            {activeTool === 'text'
+              ? 'Toque em qualquer ponto da página para inserir um texto editável (ou toque em um texto existente para editar/arrastar).'
+              : 'Toque em qualquer ponto da página para colar um Post-it (ou toque/arraste um Post-it existente).'}
+          </Text>
+        </View>
+      )}
+
+      {/* Linha Principal: Instrumentos Sketchbook + Camadas + Desfazer / Refazer */}
+      <View style={styles.mainBarRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.toolsScroll}
+        >
+          {TOOL_ITEMS.map((item) => {
+            const selected = activeTool === item.id;
+            const isEraserItem = item.id === 'eraser';
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected }}
+                onPress={() => onSelectTool(item.id)}
+                style={[
+                  styles.toolBtn,
+                  selected
+                    ? isEraserItem
+                      ? styles.toolBtnEraserActive
+                      : styles.toolBtnActive
+                    : null,
+                ]}
+              >
+                <Ionicons
+                  name={item.icon}
+                  size={18}
+                  color={selected ? '#FFFFFF' : '#334155'}
+                />
+                <Text
+                  style={[
+                    styles.toolBtnLabel,
+                    selected ? styles.toolBtnLabelActive : null,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <View style={styles.rightActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Camadas (${activeLayerName})`}
+            onPress={onOpenLayers}
+            style={styles.layersBtn}
+          >
+            <Ionicons name="layers-outline" size={20} color="#1D4ED8" />
+            <Text style={styles.layersBadgeText}>{layerCount}</Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Desfazer"
             disabled={!canUndo}
             onPress={onUndo}
             style={[
-              styles.iconActionButton,
-              !canUndo ? styles.iconButtonDisabled : null,
+              styles.historyBtn,
+              !canUndo ? styles.historyBtnDisabled : null,
             ]}
           >
             <Ionicons
               name="arrow-undo"
-              size={21}
-              color={canUndo ? '#F8FAFC' : '#475569'}
+              size={20}
+              color={canUndo ? '#0F172A' : '#CBD5E1'}
             />
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Refazer traço"
+            accessibilityLabel="Refazer"
             disabled={!canRedo}
             onPress={onRedo}
             style={[
-              styles.iconActionButton,
-              !canRedo ? styles.iconButtonDisabled : null,
+              styles.historyBtn,
+              !canRedo ? styles.historyBtnDisabled : null,
             ]}
           >
             <Ionicons
               name="arrow-redo"
-              size={21}
-              color={canRedo ? '#F8FAFC' : '#475569'}
+              size={20}
+              color={canRedo ? '#0F172A' : '#CBD5E1'}
             />
           </Pressable>
         </View>
       </View>
-
-      {/* Linha 2: Paleta de Cores e Espessuras (ou dica da Borracha) */}
-      {activeTool === 'eraser' ? (
-        <View style={styles.eraserHintRow}>
-          <Ionicons
-            name="information-circle-outline"
-            size={18}
-            color="#94A3B8"
-          />
-          <Text style={styles.eraserHintText}>
-            Toque ou arraste sobre qualquer traço para apagá-lo inteiro (2 dedos
-            fazem zoom/arraste).
-          </Text>
-        </View>
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.styleControlsRow}
-        >
-          {/* Espessuras */}
-          <View style={styles.widthsGroup}>
-            {widthPresets.map((preset) => {
-              const isSelected = activeWidth === preset.width;
-              const dotSize =
-                preset.label.startsWith('Fin')
-                  ? 7
-                  : preset.label.startsWith('Méd')
-                    ? 12
-                    : 17;
-
-              return (
-                <Pressable
-                  key={preset.width}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Espessura ${preset.label}`}
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => onSelectWidth(preset.width)}
-                  style={[
-                    styles.widthButton,
-                    isSelected ? styles.widthButtonActive : null,
-                  ]}
-                >
-                  <View
-                    style={{
-                      width: dotSize,
-                      height: dotSize,
-                      borderRadius: dotSize / 2,
-                      backgroundColor: isSelected ? '#FFFFFF' : '#CBD5E1',
-                    }}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={styles.divider} />
-
-          {/* Paleta de cores */}
-          <View style={styles.colorsGroup}>
-            {DRAWING_PALETTE.map((swatch) => {
-              const isSelected =
-                activeColor.toLowerCase() === swatch.hex.toLowerCase();
-
-              return (
-                <Pressable
-                  key={swatch.hex}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Cor ${swatch.label}`}
-                  accessibilityState={{ selected: isSelected }}
-                  onPress={() => onSelectColor(swatch.hex)}
-                  style={styles.colorTouchArea}
-                >
-                  <View
-                    style={[
-                      styles.colorCircle,
-                      { backgroundColor: swatch.hex },
-                      swatch.hex === '#0F172A'
-                        ? styles.darkSwatchBorder
-                        : null,
-                      isSelected ? styles.colorCircleSelected : null,
-                    ]}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-        </ScrollView>
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#1E293B',
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#334155',
+    borderTopColor: '#E2E8F0',
     paddingHorizontal: 10,
-    paddingTop: 10,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  slidersDrawer: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
     gap: 10,
   },
-  topRow: {
+  drawerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
   },
-  toolsGroup: {
+  drawerTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  closeDrawerBtn: {
+    minHeight: 34,
+    paddingHorizontal: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    flexShrink: 1,
+    gap: 3,
   },
-  toolButton: {
-    minHeight: 48,
+  closeDrawerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  subBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  brushSummaryPill: {
+    minHeight: 42,
     paddingHorizontal: 12,
     borderRadius: 12,
-    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
-  toolButtonActive: {
-    backgroundColor: '#1D4ED8',
+  brushSummaryPillActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#1D4ED8',
   },
-  toolButtonEraserActive: {
-    backgroundColor: '#BE123C',
+  tipPreviewDot: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.2)',
   },
-  toolLabel: {
-    fontSize: 13,
+  brushSummaryText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#CBD5E1',
+    color: '#1E293B',
   },
-  toolLabelActive: {
-    color: '#FFFFFF',
-  },
-  historyGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  iconActionButton: {
-    width: 48,
-    height: 48,
+  matrixTriggerBtn: {
+    minHeight: 42,
+    paddingHorizontal: 11,
     borderRadius: 12,
-    backgroundColor: '#0F172A',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconButtonDisabled: {
-    opacity: 0.45,
-  },
-  styleControlsRow: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 2,
+    gap: 7,
   },
-  widthsGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  widthButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: '#0F172A',
-    alignItems: 'center',
-    justifyContent: 'center',
+  activeColorCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: '#94A3B8',
   },
-  widthButtonActive: {
-    borderColor: '#60A5FA',
-    backgroundColor: '#1E3A8A',
+  matrixTriggerText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D4ED8',
   },
-  divider: {
-    width: 1,
-    height: 30,
-    backgroundColor: '#334155',
-  },
-  colorsGroup: {
+  quickColorsGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
   },
-  colorTouchArea: {
-    width: 46,
-    height: 46,
+  swatchTouch: {
+    width: 38,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  colorCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+  swatchDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
   },
-  darkSwatchBorder: {
-    borderColor: '#64748B',
-  },
-  colorCircleSelected: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  swatchDotSelected: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 3,
-    borderColor: '#F8FAFC',
+    borderColor: '#1D4ED8',
   },
-  eraserHintRow: {
-    minHeight: 46,
+  overlayToolHintBar: {
+    minHeight: 40,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 6,
   },
-  eraserHintText: {
+  overlayToolHintText: {
     flex: 1,
-    fontSize: 13,
-    color: '#CBD5E1',
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#1E40AF',
+    fontWeight: '600',
+  },
+  mainBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  toolsScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  toolBtn: {
+    minHeight: 46,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  toolBtnActive: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
+  },
+  toolBtnEraserActive: {
+    backgroundColor: '#E11D48',
+    borderColor: '#E11D48',
+  },
+  toolBtnLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  toolBtnLabelActive: {
+    color: '#FFFFFF',
+  },
+  rightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  layersBtn: {
+    minHeight: 46,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  layersBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#1D4ED8',
+  },
+  historyBtn: {
+    width: 44,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyBtnDisabled: {
+    opacity: 0.45,
   },
 });

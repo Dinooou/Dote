@@ -61,8 +61,6 @@ export default function AuthenticatedAppLayout() {
         name="image/[imageId]"
         options={{
           title: 'Anotação',
-          headerStyle: { backgroundColor: '#0F172A' },
-          headerTintColor: '#F8FAFC',
         }}
       />
       <Stack.Screen
