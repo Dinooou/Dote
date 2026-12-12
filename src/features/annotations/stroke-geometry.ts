@@ -2,10 +2,11 @@ import { getStroke } from 'perfect-freehand';
 import type {
   AnnotationStroke,
   StrokePointTuple,
+  StrokeTool,
 } from '@/core/supabase/database.types';
 import {
   type CameraViewportState,
-  HIGHLIGHTER_OPACITY,
+  DEFAULT_BRUSH_SETTINGS,
   type ImageContainRect,
   MAX_CAMERA_SCALE,
   MIN_CAMERA_SCALE,
@@ -26,6 +27,37 @@ export function normalizeStylusPressure(rawPressure?: number | null): number {
   }
   const clamped = Math.min(1, Math.max(0.01, rawPressure));
   return Math.round(clamped * 1000) / 1000;
+}
+
+/**
+ * Converte dureza [0..1] e espessura em sigma do filtro Gaussiano `<BlurMask>` do Skia.
+ * - hardness = 1 (100% duro) -> blurSigma = 0 (borda 100% nítida)
+ * - hardness = 0 (0% duro / aerógrafo) -> blurSigma proporcional ao raio do traço
+ */
+export function computeBlurSigmaForHardness(
+  width: number,
+  hardness: number,
+): number {
+  const clampedHardness = Math.min(1, Math.max(0, hardness));
+  if (clampedHardness >= 0.98) {
+    return 0;
+  }
+  const softness = 1 - clampedHardness;
+  return roundCoordinate(Math.max(0.4, width * 0.38 * softness));
+}
+
+export function resolveStrokeOpacity(stroke: AnnotationStroke): number {
+  if (typeof stroke.opacity === 'number' && Number.isFinite(stroke.opacity)) {
+    return Math.min(1, Math.max(0.05, stroke.opacity));
+  }
+  return DEFAULT_BRUSH_SETTINGS[stroke.tool]?.opacity ?? 1;
+}
+
+export function resolveStrokeHardness(stroke: AnnotationStroke): number {
+  if (typeof stroke.hardness === 'number' && Number.isFinite(stroke.hardness)) {
+    return Math.min(1, Math.max(0, stroke.hardness));
+  }
+  return DEFAULT_BRUSH_SETTINGS[stroke.tool]?.hardness ?? 1;
 }
 
 /**
@@ -72,9 +104,26 @@ export function computeContainRect(
 }
 
 /**
+ * Converte um ponto do espaço da imagem `(imageX, imageY)` para coordenada de tela `(screenX, screenY)`.
+ */
+export function imageToScreenPoint(params: {
+  imageX: number;
+  imageY: number;
+  camera: CameraViewportState;
+  contain: ImageContainRect;
+}): { screenX: number; screenY: number; totalScale: number } {
+  const baseX = params.contain.offsetX + params.imageX * params.contain.fitScale;
+  const baseY = params.contain.offsetY + params.imageY * params.contain.fitScale;
+  return {
+    screenX: baseX * params.camera.scale + params.camera.translateX,
+    screenY: baseY * params.camera.scale + params.camera.translateY,
+    totalScale: params.contain.fitScale * params.camera.scale,
+  };
+}
+
+/**
  * Converte uma coordenada de toque na tela `(screenX, screenY)` para coordenadas em
- * pixels da imagem base `(0..imageWidth, 0..imageHeight)` aplicando a inversa exata
- * da câmera (zoom + pan) e do ajuste `contain` (ADR 0003).
+ * pixels da imagem base `(0..imageWidth, 0..imageHeight)`.
  */
 export function screenToImagePoint(params: {
   screenX: number;
@@ -118,9 +167,6 @@ export function screenToImagePoint(params: {
   };
 }
 
-/**
- * Mantém a câmera dentro de limites confortáveis para evitar que a imagem suma da tela.
- */
 export function clampCameraViewport(
   camera: CameraViewportState,
   viewportWidth: number,
@@ -138,7 +184,6 @@ export function clampCameraViewport(
   const minTranslateX = viewportWidth - viewportWidth * scale;
   const minTranslateY = viewportHeight - viewportHeight * scale;
 
-  // Permite uma margem extra leve de 25% da tela para estudar cantos confortavelmente
   const slackX = viewportWidth * 0.25;
   const slackY = viewportHeight * 0.25;
 
@@ -158,10 +203,6 @@ export function clampCameraViewport(
   };
 }
 
-/**
- * Calcula o novo estado da câmera ao fazer zoom em torno de um ponto focal na tela
- * (centro entre dois dedos na pinça ou cursor do mouse).
- */
 export function zoomCameraAroundPoint(params: {
   startCamera: CameraViewportState;
   nextScale: number;
@@ -196,8 +237,7 @@ export function zoomCameraAroundPoint(params: {
 
 /**
  * Traço suave DESLIGADO (padrão — RF12):
- * Conecta os pontos crus com segmentos/curvas suaves de ponto médio e pontas arredondadas,
- * sem alterar os pontos armazenados.
+ * Conecta os pontos crus com curvas quadráticas de ponto médio e pontas arredondadas.
  */
 export function buildRawStrokeSvgPath(
   points: readonly StrokePointTuple[],
@@ -208,7 +248,6 @@ export function buildRawStrokeSvgPath(
 
   const first = points[0]!;
   if (points.length === 1) {
-    // Pequeno deslocamento para que StrokeCap.Round desenhe um ponto circular visível
     return `M ${first[0]} ${first[1]} L ${roundCoordinate(first[0] + 0.1)} ${first[1]}`;
   }
 
@@ -231,9 +270,6 @@ export function buildRawStrokeSvgPath(
   return parts.join(' ');
 }
 
-/**
- * Detecta se a sequência de pontos contém variação real de pressão vinda de uma caneta stylus.
- */
 export function hasRealPressureVariation(
   points: readonly StrokePointTuple[],
 ): boolean {
@@ -251,10 +287,24 @@ export function hasRealPressureVariation(
   return maxP - minP > 0.02;
 }
 
+function getThinningForTool(tool: StrokeTool): number {
+  switch (tool) {
+    case 'brush':
+      return 0.72;
+    case 'pen':
+      return 0.45;
+    case 'pencil':
+      return 0.28;
+    case 'highlighter':
+      return 0.05;
+    case 'eraser':
+      return 0; // Borracha mantém diâmetro constante exatamente onde o usuário passa
+  }
+}
+
 /**
- * Traço suave LIGADO (RF12 — `perfect-freehand`):
- * Passa os mesmos pontos crus por `getStroke` e gera um contorno SVG fechado (`style="fill"`).
- * Nunca modifica o array `stroke.points` original!
+ * Traço suave LIGADO (`perfect-freehand` — RF12) ou Pincel artístico (`brush`):
+ * Gera contorno poligonal preenchido sem jamais modificar os pontos crus salvos.
  */
 export function buildSmoothStrokeSvgPath(stroke: AnnotationStroke): string {
   if (stroke.points.length === 0) {
@@ -266,9 +316,9 @@ export function buildSmoothStrokeSvgPath(stroke: AnnotationStroke): string {
 
   const outline = getStroke(inputPoints, {
     size: stroke.width,
-    thinning: stroke.tool === 'highlighter' ? 0.08 : 0.45,
-    smoothing: 0.55,
-    streamline: 0.5,
+    thinning: getThinningForTool(stroke.tool),
+    smoothing: stroke.tool === 'pencil' ? 0.35 : 0.58,
+    streamline: stroke.tool === 'pencil' ? 0.3 : 0.5,
     simulatePressure: !useRealPressure,
   });
 
@@ -298,23 +348,31 @@ export function buildSmoothStrokeSvgPath(stroke: AnnotationStroke): string {
   return commands.join(' ');
 }
 
-/**
- * Prepara o descritor de renderização de um traço para o Skia de acordo com a
- * preferência local `smoothStrokeEnabled`, sem jamais alterar `stroke`.
- */
 export function buildRenderableStroke(
   stroke: AnnotationStroke,
   smoothStrokeEnabled: boolean,
+  fallbackLayerId: string,
 ): RenderableStrokeDescriptor {
-  const opacity = stroke.tool === 'highlighter' ? HIGHLIGHTER_OPACITY : 1;
+  const opacity = resolveStrokeOpacity(stroke);
+  const hardness = resolveStrokeHardness(stroke);
+  const blurSigma = computeBlurSigmaForHardness(stroke.width, hardness);
+  const isEraser = stroke.tool === 'eraser';
+  const layerId = stroke.layerId ?? fallbackLayerId;
 
-  if (smoothStrokeEnabled) {
+  // Quando "Traço suave" está ativado nas Configurações (ou no pincel artístico expressivo
+  // com Traço suave ativo), renderiza o polígono preenchido do perfect-freehand.
+  // Para a borracha, o modo stroke contínuo com StrokeCap.Round recorta exatamente
+  // o cilindro de largura `stroke.width` por onde o dedo passa!
+  if (smoothStrokeEnabled && !isEraser) {
     const smoothPath = buildSmoothStrokeSvgPath(stroke);
     if (smoothPath.length > 0) {
       return {
         id: stroke.id,
+        layerId,
         color: stroke.color,
         opacity,
+        blurSigma,
+        isEraser: false,
         svgPath: smoothPath,
         mode: 'fill',
         strokeWidth: stroke.width,
@@ -325,98 +383,14 @@ export function buildRenderableStroke(
 
   return {
     id: stroke.id,
-    color: stroke.color,
+    layerId,
+    color: isEraser ? '#000000' : stroke.color,
     opacity,
+    blurSigma,
+    isEraser,
     svgPath: buildRawStrokeSvgPath(stroke.points),
     mode: 'stroke',
     strokeWidth: stroke.width,
     sourceStroke: stroke,
   };
-}
-
-/**
- * Distância euclidiana ao quadrado entre um ponto `(px, py)` e o segmento `[ax, ay] - [bx, by]`.
- */
-export function distanceSquaredToSegment(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lenSq = dx * dx + dy * dy;
-
-  if (lenSq === 0) {
-    const ex = px - ax;
-    const ey = py - ay;
-    return ex * ex + ey * ey;
-  }
-
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
-  const projX = ax + t * dx;
-  const projY = ay + t * dy;
-  const distX = px - projX;
-  const distY = py - projY;
-  return distX * distX + distY * distY;
-}
-
-/**
- * Borracha de traço inteiro (RF05):
- * Localiza o ID do traço mais recente (do topo para baixo) tocado pelas coordenadas
- * `(imageX, imageY)` dentro de um raio de tolerância `eraserRadiusImagePx`.
- */
-export function findTopmostHitStrokeId(params: {
-  strokes: readonly AnnotationStroke[];
-  imageX: number;
-  imageY: number;
-  eraserRadiusImagePx: number;
-}): string | null {
-  const { strokes, imageX, imageY, eraserRadiusImagePx } = params;
-
-  for (let idx = strokes.length - 1; idx >= 0; idx -= 1) {
-    const stroke = strokes[idx];
-    if (!stroke || stroke.points.length === 0) {
-      continue;
-    }
-
-    const threshold = Math.max(4, eraserRadiusImagePx) + stroke.width / 2;
-    const thresholdSq = threshold * threshold;
-
-    if (stroke.points.length === 1) {
-      const p0 = stroke.points[0]!;
-      const dSq = distanceSquaredToSegment(
-        imageX,
-        imageY,
-        p0[0],
-        p0[1],
-        p0[0],
-        p0[1],
-      );
-      if (dSq <= thresholdSq) {
-        return stroke.id;
-      }
-      continue;
-    }
-
-    for (let i = 0; i < stroke.points.length - 1; i += 1) {
-      const a = stroke.points[i]!;
-      const b = stroke.points[i + 1]!;
-      const dSq = distanceSquaredToSegment(
-        imageX,
-        imageY,
-        a[0],
-        a[1],
-        b[0],
-        b[1],
-      );
-      if (dSq <= thresholdSq) {
-        return stroke.id;
-      }
-    }
-  }
-
-  return null;
 }

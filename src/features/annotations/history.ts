@@ -1,32 +1,134 @@
-import type { AnnotationStroke } from '@/core/supabase/database.types';
+import {
+  type AnnotationLayer,
+  type AnnotationPostItItem,
+  type AnnotationStroke,
+  type AnnotationsStrokesPayloadV1,
+  type AnnotationTextItem,
+  createDefaultLayer,
+} from '@/core/supabase/database.types';
+import type { AnnotationDocument } from '@/features/annotations/types';
 
-const MAX_HISTORY_STEPS = 50;
+const MAX_HISTORY_STEPS = 45;
 
 export interface AnnotationHistoryState {
-  readonly present: AnnotationStroke[];
-  readonly undoStack: AnnotationStroke[][];
-  readonly redoStack: AnnotationStroke[][];
+  readonly present: AnnotationDocument;
+  readonly undoStack: AnnotationDocument[];
+  readonly redoStack: AnnotationDocument[];
+}
+
+/**
+ * Normaliza qualquer payload v1 (inclusive desenhos antigos sem `layers`, `textItems`
+ * ou `postItItems`) em um `AnnotationDocument` completo e consistente.
+ */
+export function normalizePayloadToDocument(
+  payload?: AnnotationsStrokesPayloadV1 | null,
+): AnnotationDocument {
+  const defaultLayer = createDefaultLayer();
+  const layers: AnnotationLayer[] =
+    payload?.layers && payload.layers.length > 0
+      ? payload.layers.map((l) => ({ ...l }))
+      : [defaultLayer];
+
+  const firstLayerId = layers[0]!.id;
+  const activeLayerExists = layers.some((l) => l.id === payload?.activeLayerId);
+  const activeLayerId = activeLayerExists
+    ? payload!.activeLayerId!
+    : firstLayerId;
+
+  const validLayerIds = new Set(layers.map((l) => l.id));
+
+  const strokes: AnnotationStroke[] = (payload?.strokes ?? []).map((s) => ({
+    ...s,
+    layerId: s.layerId && validLayerIds.has(s.layerId) ? s.layerId : firstLayerId,
+  }));
+
+  const textItems: AnnotationTextItem[] = (payload?.textItems ?? []).map(
+    (t) => ({
+      ...t,
+      layerId: validLayerIds.has(t.layerId) ? t.layerId : firstLayerId,
+    }),
+  );
+
+  const postItItems: AnnotationPostItItem[] = (payload?.postItItems ?? []).map(
+    (p) => ({
+      ...p,
+      layerId: validLayerIds.has(p.layerId) ? p.layerId : firstLayerId,
+    }),
+  );
+
+  return {
+    layers,
+    activeLayerId,
+    strokes,
+    textItems,
+    postItItems,
+  };
+}
+
+export function serializeDocumentToPayload(
+  doc: AnnotationDocument,
+): AnnotationsStrokesPayloadV1 {
+  return {
+    version: 1,
+    layers: doc.layers,
+    activeLayerId: doc.activeLayerId,
+    strokes: doc.strokes,
+    textItems: doc.textItems,
+    postItItems: doc.postItItems,
+  };
 }
 
 export function createAnnotationHistory(
-  initialStrokes: readonly AnnotationStroke[] = [],
+  initialPayload?: AnnotationsStrokesPayloadV1 | null,
 ): AnnotationHistoryState {
   return {
-    present: [...initialStrokes],
+    present: normalizePayloadToDocument(initialPayload),
     undoStack: [],
     redoStack: [],
   };
 }
 
 function pushUndoSnapshot(
-  undoStack: readonly AnnotationStroke[][],
-  snapshot: AnnotationStroke[],
-): AnnotationStroke[][] {
+  undoStack: readonly AnnotationDocument[],
+  snapshot: AnnotationDocument,
+): AnnotationDocument[] {
   const next = [...undoStack, snapshot];
   if (next.length > MAX_HISTORY_STEPS) {
     return next.slice(next.length - MAX_HISTORY_STEPS);
   }
   return next;
+}
+
+/**
+ * Aplica uma mutação que deve entrar na pilha de Desfazer / Refazer.
+ */
+export function commitDocumentChange(
+  state: AnnotationHistoryState,
+  updater: (current: AnnotationDocument) => AnnotationDocument,
+): AnnotationHistoryState {
+  const nextDoc = updater(state.present);
+  if (nextDoc === state.present) {
+    return state;
+  }
+
+  return {
+    present: nextDoc,
+    undoStack: pushUndoSnapshot(state.undoStack, state.present),
+    redoStack: [],
+  };
+}
+
+/**
+ * Atualiza um estado puramente de seleção (como trocar `activeLayerId`) sem sujar a pilha de Undo.
+ */
+export function updateDocumentSelectionOnly(
+  state: AnnotationHistoryState,
+  updater: (current: AnnotationDocument) => AnnotationDocument,
+): AnnotationHistoryState {
+  return {
+    ...state,
+    present: updater(state.present),
+  };
 }
 
 export function appendStrokeToHistory(
@@ -37,30 +139,16 @@ export function appendStrokeToHistory(
     return state;
   }
 
-  return {
-    present: [...state.present, stroke],
-    undoStack: pushUndoSnapshot(state.undoStack, state.present),
-    redoStack: [],
-  };
-}
-
-export function eraseStrokeFromHistory(
-  state: AnnotationHistoryState,
-  strokeId: string,
-): { nextState: AnnotationHistoryState; didErase: boolean } {
-  const exists = state.present.some((s) => s.id === strokeId);
-  if (!exists) {
-    return { nextState: state, didErase: false };
-  }
-
-  return {
-    nextState: {
-      present: state.present.filter((s) => s.id !== strokeId),
-      undoStack: pushUndoSnapshot(state.undoStack, state.present),
-      redoStack: [],
-    },
-    didErase: true,
-  };
+  return commitDocumentChange(state, (doc) => ({
+    ...doc,
+    strokes: [
+      ...doc.strokes,
+      {
+        ...stroke,
+        layerId: stroke.layerId ?? doc.activeLayerId,
+      },
+    ],
+  }));
 }
 
 export function undoAnnotationHistory(

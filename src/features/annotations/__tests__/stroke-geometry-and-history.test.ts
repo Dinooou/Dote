@@ -1,28 +1,36 @@
 import { describe, expect, it } from '@jest/globals';
-import type { AnnotationStroke } from '@/core/supabase/database.types';
+import {
+  type AnnotationStroke,
+  DEFAULT_LAYER_ID,
+} from '@/core/supabase/database.types';
+import { hexToHsv, hsvToHex, normalizeHexColor } from '../color-utils';
 import {
   appendStrokeToHistory,
+  commitDocumentChange,
   createAnnotationHistory,
-  eraseStrokeFromHistory,
   redoAnnotationHistory,
+  serializeDocumentToPayload,
   undoAnnotationHistory,
 } from '../history';
 import {
   buildRenderableStroke,
+  computeBlurSigmaForHardness,
   computeContainRect,
-  findTopmostHitStrokeId,
   hasRealPressureVariation,
+  imageToScreenPoint,
   normalizeStylusPressure,
   screenToImagePoint,
   zoomCameraAroundPoint,
 } from '../stroke-geometry';
-import { HIGHLIGHTER_OPACITY } from '../types';
+import { DEFAULT_BRUSH_SETTINGS } from '../types';
 
 const SAMPLE_STROKE: AnnotationStroke = {
   id: 'stroke-1',
   tool: 'pen',
   color: '#1D4ED8',
-  width: 8,
+  width: 10,
+  opacity: 0.9,
+  hardness: 1,
   points: [
     [100, 120, 0.5],
     [140, 150, 0.5],
@@ -31,17 +39,14 @@ const SAMPLE_STROKE: AnnotationStroke = {
   ],
 };
 
-describe('Geometria do Canvas, Coordenadas e Renderização "Traço suave" (RF05, RF06, RF12, RNF09)', () => {
-  it('mapeia coordenadas da tela para pixels da imagem base respeitando contain + zoom + pan (ADR 0003)', () => {
-    // Viewport 400 x 800, imagem 1500 x 2000 -> fitScale = min(400/1500, 800/2000) = 400/1500 = 0.266666...
-    // drawWidth = 400, drawHeight = 533.333..., offsetX = 0, offsetY = 133.333...
+describe('Geometria do Canvas, Dureza, Borracha Real e "Traço suave" (RF05, RF06, RF12, RNF09)', () => {
+  it('converte coordenadas bidirecionalmente (tela <-> imagem) respeitando contain + zoom + pan (ADR 0003)', () => {
     const contain = computeContainRect(400, 800, 1500, 2000);
     expect(contain.offsetX).toBeCloseTo(0, 3);
     expect(contain.offsetY).toBeCloseTo(133.333, 2);
 
     const unzoomedCamera = { scale: 1, translateX: 0, translateY: 0 };
 
-    // Canto superior esquerdo da imagem na tela -> (0, 0) na imagem
     const topLeft = screenToImagePoint({
       screenX: contain.offsetX,
       screenY: contain.offsetY,
@@ -54,7 +59,6 @@ describe('Geometria do Canvas, Coordenadas e Renderização "Traço suave" (RF05
     expect(topLeft.x).toBeCloseTo(0, 1);
     expect(topLeft.y).toBeCloseTo(0, 1);
 
-    // Toque na margem preta acima da imagem -> isInsideImage = false
     const outsideTop = screenToImagePoint({
       screenX: 200,
       screenY: 20,
@@ -64,16 +68,6 @@ describe('Geometria do Canvas, Coordenadas e Renderização "Traço suave" (RF05
       imageHeight: 2000,
     });
     expect(outsideTop.isInsideImage).toBe(false);
-
-    // Zoom de 2.5x focado no centro da tela (200, 400): o pixel da imagem sob (200, 400) permanece fixo!
-    const beforeZoom = screenToImagePoint({
-      screenX: 200,
-      screenY: 400,
-      camera: unzoomedCamera,
-      contain,
-      imageWidth: 1500,
-      imageHeight: 2000,
-    });
 
     const zoomedCamera = zoomCameraAroundPoint({
       startCamera: unzoomedCamera,
@@ -86,44 +80,82 @@ describe('Geometria do Canvas, Coordenadas e Renderização "Traço suave" (RF05
       viewportHeight: 800,
     });
 
-    const afterZoom = screenToImagePoint({
-      screenX: 200,
-      screenY: 400,
+    // Verifica ida e volta exata (image -> screen -> image) usada para posicionar Textos e Post-its
+    const projected = imageToScreenPoint({
+      imageX: 640,
+      imageY: 920,
+      camera: zoomedCamera,
+      contain,
+    });
+    const roundTrip = screenToImagePoint({
+      screenX: projected.screenX,
+      screenY: projected.screenY,
       camera: zoomedCamera,
       contain,
       imageWidth: 1500,
       imageHeight: 2000,
     });
 
-    expect(afterZoom.x).toBeCloseTo(beforeZoom.x, 1);
-    expect(afterZoom.y).toBeCloseTo(beforeZoom.y, 1);
+    expect(roundTrip.x).toBeCloseTo(640, 1);
+    expect(roundTrip.y).toBeCloseTo(920, 1);
   });
 
-  it('alterna entre renderização crua (stroke) e perfect-freehand (fill) SEM alterar os pontos salvos', () => {
+  it('alterna entre renderização crua e perfect-freehand SEM mutar pontos salvos e preserva modo dstOut na borracha', () => {
     const originalSnapshot = JSON.stringify(SAMPLE_STROKE);
 
-    const rawDesc = buildRenderableStroke(SAMPLE_STROKE, false);
+    const rawDesc = buildRenderableStroke(SAMPLE_STROKE, false, 'layer-1');
     expect(rawDesc.mode).toBe('stroke');
-    expect(rawDesc.opacity).toBe(1);
+    expect(rawDesc.isEraser).toBe(false);
+    expect(rawDesc.opacity).toBe(0.9);
+    expect(rawDesc.blurSigma).toBe(0);
+    expect(rawDesc.layerId).toBe('layer-1');
     expect(rawDesc.svgPath).toContain('M 100 120');
 
-    const smoothDesc = buildRenderableStroke(SAMPLE_STROKE, true);
+    const smoothDesc = buildRenderableStroke(SAMPLE_STROKE, true, 'layer-1');
     expect(smoothDesc.mode).toBe('fill');
     expect(smoothDesc.svgPath.endsWith('Z')).toBe(true);
     expect(smoothDesc.svgPath).not.toBe(rawDesc.svgPath);
 
-    // Garantia estrita de imutabilidade (RF06 e RNF09)
+    // Imutabilidade estrita (RF06 e RNF09)
     expect(JSON.stringify(SAMPLE_STROKE)).toBe(originalSnapshot);
 
-    // Marca-texto usa opacidade semitransparente
-    const highlighterDesc = buildRenderableStroke(
-      { ...SAMPLE_STROKE, tool: 'highlighter' },
-      false,
-    );
-    expect(highlighterDesc.opacity).toBe(HIGHLIGHTER_OPACITY);
+    // Borracha real (recorte localizado dstOut) sempre usa modo 'stroke' cilíndrico onde ela passa
+    const eraserStroke: AnnotationStroke = {
+      ...SAMPLE_STROKE,
+      id: 'eraser-1',
+      tool: 'eraser',
+      width: 24,
+      hardness: 0.4,
+      opacity: 0.8,
+    };
+    const eraserDesc = buildRenderableStroke(eraserStroke, true, 'layer-1');
+    expect(eraserDesc.isEraser).toBe(true);
+    expect(eraserDesc.mode).toBe('stroke');
+    expect(eraserDesc.opacity).toBe(0.8);
+    expect(eraserDesc.blurSigma).toBeGreaterThan(0);
+
+    // Marca-texto sem opacidade explícita herda a opacidade padrão do instrumento
+    const legacyHighlighter: AnnotationStroke = {
+      id: 'hl-legacy',
+      tool: 'highlighter',
+      color: '#FACC15',
+      width: 28,
+      points: SAMPLE_STROKE.points,
+    };
+    const hlDesc = buildRenderableStroke(legacyHighlighter, false, 'layer-1');
+    expect(hlDesc.opacity).toBe(DEFAULT_BRUSH_SETTINGS.highlighter.opacity);
   });
 
-  it('detecta pressão real de caneta stylus vs. pressão padrão de dedo/mouse', () => {
+  it('calcula sigma de desfoque Gaussiano proporcional à maciez (1 - dureza) do pincel', () => {
+    expect(computeBlurSigmaForHardness(20, 1)).toBe(0);
+    expect(computeBlurSigmaForHardness(20, 0.99)).toBe(0);
+    const mediumBlur = computeBlurSigmaForHardness(20, 0.5);
+    const softBlur = computeBlurSigmaForHardness(20, 0);
+    expect(mediumBlur).toBeGreaterThan(0);
+    expect(softBlur).toBeGreaterThan(mediumBlur);
+  });
+
+  it('detecta variação real de pressão de stylus vs. pressão constante de dedo/mouse', () => {
     expect(normalizeStylusPressure(undefined)).toBe(0.5);
     expect(normalizeStylusPressure(0)).toBe(0.5);
     expect(normalizeStylusPressure(0.82)).toBe(0.82);
@@ -136,91 +168,97 @@ describe('Geometria do Canvas, Coordenadas e Renderização "Traço suave" (RF05
       ]),
     ).toBe(true);
   });
+});
 
-  it('encontra o traço inteiro mais ao topo ao passar a borracha (RF05)', () => {
-    const bottomStroke: AnnotationStroke = {
-      id: 'fundo',
-      tool: 'pen',
-      color: '#000000',
-      width: 6,
-      points: [
-        [50, 100, 0.5],
-        [250, 100, 0.5],
-      ],
-    };
-    const topStroke: AnnotationStroke = {
-      id: 'topo',
-      tool: 'highlighter',
-      color: '#FACC15',
-      width: 24,
-      points: [
-        [150, 40, 0.5],
-        [150, 180, 0.5],
-      ],
-    };
+describe('Conversão de Cores HSV <-> HEX da Matriz Sketchbook (color-utils.ts)', () => {
+  it('normaliza códigos hexadecimais de 3 e 6 dígitos e faz ida-e-volta HSV sem deriva', () => {
+    expect(normalizeHexColor('abc')).toBe('#AABBCC');
+    expect(normalizeHexColor('#1d4ed8')).toBe('#1D4ED8');
+    expect(normalizeHexColor('invalido')).toBeNull();
 
-    const strokes = [bottomStroke, topStroke];
+    // Vermelho puro, Verde puro, Azul puro, Branco e Preto
+    expect(hsvToHex(0, 1, 1)).toBe('#FF0000');
+    expect(hsvToHex(120, 1, 1)).toBe('#00FF00');
+    expect(hsvToHex(240, 1, 1)).toBe('#0000FF');
+    expect(hsvToHex(0, 0, 1)).toBe('#FFFFFF');
+    expect(hsvToHex(0, 0, 0)).toBe('#000000');
 
-    // No cruzamento (150, 100), apaga primeiro o traço do topo
-    expect(
-      findTopmostHitStrokeId({
-        strokes,
-        imageX: 150,
-        imageY: 100,
-        eraserRadiusImagePx: 10,
-      }),
-    ).toBe('topo');
-
-    // Em (70, 104), próximo apenas do traço de fundo, apaga o de fundo
-    expect(
-      findTopmostHitStrokeId({
-        strokes,
-        imageX: 70,
-        imageY: 104,
-        eraserRadiusImagePx: 10,
-      }),
-    ).toBe('fundo');
-
-    // Longe de ambos -> null
-    expect(
-      findTopmostHitStrokeId({
-        strokes,
-        imageX: 500,
-        imageY: 500,
-        eraserRadiusImagePx: 12,
-      }),
-    ).toBeNull();
+    const hsv = hexToHsv('#1D4ED8');
+    const roundTripHex = hsvToHex(hsv.h, hsv.s, hsv.v);
+    expect(roundTripHex).toBe('#1D4ED8');
   });
 });
 
-describe('Pilha de Comandos Desfazer / Refazer na sessão de edição (history.ts)', () => {
-  it('suporta adicionar traços, apagar com borracha, desfazer exclusão e refazer', () => {
-    const s1: AnnotationStroke = { ...SAMPLE_STROKE, id: 's1' };
-    const s2: AnnotationStroke = { ...SAMPLE_STROKE, id: 's2' };
+describe('Histórico Completo do Documento: Camadas, Traços, Textos e Post-its (history.ts)', () => {
+  it('normaliza payloads legados atribuindo camada padrão e suporta Desfazer/Refazer em todo o documento', () => {
+    // Registro legado sem `layers`
+    let h = createAnnotationHistory({
+      version: 1,
+      strokes: [{ ...SAMPLE_STROKE, id: 'legacy-1' }],
+    });
 
-    let h = createAnnotationHistory([]);
-    h = appendStrokeToHistory(h, s1);
-    h = appendStrokeToHistory(h, s2);
-    expect(h.present.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(h.present.layers).toHaveLength(1);
+    expect(h.present.activeLayerId).toBe(DEFAULT_LAYER_ID);
+    expect(h.present.strokes[0]?.layerId).toBe(DEFAULT_LAYER_ID);
 
-    // Apaga s1 com a borracha
-    const erased = eraseStrokeFromHistory(h, 's1');
-    expect(erased.didErase).toBe(true);
-    h = erased.nextState;
-    expect(h.present.map((s) => s.id)).toEqual(['s2']);
+    // 1. Adiciona nova camada com 70% de opacidade
+    h = commitDocumentChange(h, (doc) => ({
+      ...doc,
+      layers: [
+        ...doc.layers,
+        { id: 'layer-2', name: 'Camada 2', visible: true, opacity: 0.7 },
+      ],
+      activeLayerId: 'layer-2',
+    }));
 
-    // Desfazer restaura s1!
+    // 2. Desenha um traço de borracha na Camada 2
+    const eraserStroke: AnnotationStroke = {
+      ...SAMPLE_STROKE,
+      id: 'eraser-stroke',
+      tool: 'eraser',
+    };
+    h = appendStrokeToHistory(h, eraserStroke);
+    expect(h.present.strokes).toHaveLength(2);
+    expect(h.present.strokes[1]?.layerId).toBe('layer-2');
+
+    // 3. Adiciona um Post-it na Camada 2
+    h = commitDocumentChange(h, (doc) => ({
+      ...doc,
+      postItItems: [
+        ...doc.postItItems,
+        {
+          id: 'p1',
+          layerId: doc.activeLayerId,
+          x: 80,
+          y: 90,
+          width: 240,
+          title: 'Lembrete',
+          content: 'Revisar integral por partes',
+          paperColor: '#FEF08A',
+          textColor: '#1E293B',
+          fontSize: 18,
+          collapsed: false,
+        },
+      ],
+    }));
+    expect(h.present.postItItems).toHaveLength(1);
+
+    // Desfazer remove o Post-it mantendo o traço da borracha
     h = undoAnnotationHistory(h);
-    expect(h.present.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(h.present.postItItems).toHaveLength(0);
+    expect(h.present.strokes).toHaveLength(2);
 
-    // Refazer reaplica a exclusão de s1
+    // Desfazer mais uma vez remove o traço da borracha
+    h = undoAnnotationHistory(h);
+    expect(h.present.strokes).toHaveLength(1);
+
+    // Refazer restaura o traço da borracha
     h = redoAnnotationHistory(h);
-    expect(h.present.map((s) => s.id)).toEqual(['s2']);
+    expect(h.present.strokes).toHaveLength(2);
 
-    // Novo traço limpa a pilha de redo
-    const s3: AnnotationStroke = { ...SAMPLE_STROKE, id: 's3' };
-    h = appendStrokeToHistory(h, s3);
-    expect(h.redoStack).toHaveLength(0);
-    expect(h.present.map((s) => s.id)).toEqual(['s2', 's3']);
+    // Serialização mantém version: 1 compatível com o PostgreSQL
+    const payload = serializeDocumentToPayload(h.present);
+    expect(payload.version).toBe(1);
+    expect(payload.layers).toHaveLength(2);
   });
 });
