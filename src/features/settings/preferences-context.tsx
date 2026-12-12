@@ -7,16 +7,31 @@ import React, {
   useState,
 } from 'react';
 import {
+  DEFAULT_TOOLBAR_DOCK_EDGE,
+  DEFAULT_TOOLBAR_ITEM_ORDER,
+  type ToolbarDockEdge,
+  type ToolbarItemId,
+} from '@/features/annotations/types';
+import {
   DEFAULT_SMOOTH_STROKE_ENABLED,
+  normalizeToolbarItemOrder,
   readSmoothStrokePreference,
+  readToolbarDockEdgePreference,
+  readToolbarItemOrderPreference,
   writeSmoothStrokePreference,
+  writeToolbarDockEdgePreference,
+  writeToolbarItemOrderPreference,
 } from '@/features/settings/preferences-storage';
 
 export interface PreferencesContextValue {
   smoothStrokeEnabled: boolean;
+  toolbarDockEdge: ToolbarDockEdge;
+  toolbarItemOrder: ToolbarItemId[];
   isLoaded: boolean;
   setSmoothStrokeEnabled: (enabled: boolean) => Promise<void>;
   toggleSmoothStroke: () => Promise<void>;
+  setToolbarDockEdge: (edge: ToolbarDockEdge) => Promise<void>;
+  setToolbarItemOrder: (order: readonly ToolbarItemId[]) => Promise<void>;
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
@@ -29,14 +44,26 @@ export function PreferencesProvider({
   const [smoothStrokeEnabled, setSmoothStrokeState] = useState<boolean>(
     DEFAULT_SMOOTH_STROKE_ENABLED,
   );
+  const [toolbarDockEdge, setToolbarDockEdgeState] = useState<ToolbarDockEdge>(
+    DEFAULT_TOOLBAR_DOCK_EDGE,
+  );
+  const [toolbarItemOrder, setToolbarItemOrderState] = useState<ToolbarItemId[]>(
+    () => [...DEFAULT_TOOLBAR_ITEM_ORDER],
+  );
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
-    readSmoothStrokePreference()
-      .then((stored) => {
+    Promise.all([
+      readSmoothStrokePreference(),
+      readToolbarDockEdgePreference(),
+      readToolbarItemOrderPreference(),
+    ])
+      .then(([storedSmooth, storedEdge, storedOrder]) => {
         if (isMounted) {
-          setSmoothStrokeState(stored);
+          setSmoothStrokeState(storedSmooth);
+          setToolbarDockEdgeState(storedEdge);
+          setToolbarItemOrderState(storedOrder);
         }
       })
       .finally(() => {
@@ -63,14 +90,41 @@ export function PreferencesProvider({
     });
   }, []);
 
+  const setToolbarDockEdge = useCallback(async (edge: ToolbarDockEdge) => {
+    setToolbarDockEdgeState(edge);
+    await writeToolbarDockEdgePreference(edge);
+  }, []);
+
+  const setToolbarItemOrder = useCallback(
+    async (order: readonly ToolbarItemId[]) => {
+      const normalized = normalizeToolbarItemOrder(order);
+      setToolbarItemOrderState(normalized);
+      await writeToolbarItemOrderPreference(normalized);
+    },
+    [],
+  );
+
   const value = useMemo<PreferencesContextValue>(
     () => ({
       smoothStrokeEnabled,
+      toolbarDockEdge,
+      toolbarItemOrder,
       isLoaded,
       setSmoothStrokeEnabled,
       toggleSmoothStroke,
+      setToolbarDockEdge,
+      setToolbarItemOrder,
     }),
-    [isLoaded, setSmoothStrokeEnabled, smoothStrokeEnabled, toggleSmoothStroke],
+    [
+      isLoaded,
+      setSmoothStrokeEnabled,
+      setToolbarDockEdge,
+      setToolbarItemOrder,
+      smoothStrokeEnabled,
+      toggleSmoothStroke,
+      toolbarDockEdge,
+      toolbarItemOrder,
+    ],
   );
 
   return (

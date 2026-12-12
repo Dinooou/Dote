@@ -57,6 +57,12 @@ export type AnnotationTextItem = {
   x: number;
   /** Posição Y em pixels da imagem base */
   y: number;
+  /** Largura da caixa de texto em pixels da imagem base (permite redimensionar pelas bordas) */
+  width?: number;
+  /** Altura mínima da caixa de texto em pixels da imagem base */
+  height?: number;
+  /** Ordem de empilhamento visual entre textos e post-its (maior fica na frente) */
+  zIndex?: number;
   content: string;
   preset: TextHeadingPreset;
   fontFamily: AnnotationFontFamily;
@@ -76,6 +82,12 @@ export type AnnotationPostItItem = {
   y: number;
   /** Largura do cartão Post-it em pixels da imagem base */
   width: number;
+  /** Altura mínima do cartão Post-it em pixels da imagem base */
+  height?: number;
+  /** Opacidade individual do Post-it entre 0.1 e 1.0 */
+  opacity?: number;
+  /** Ordem de empilhamento visual entre textos e post-its (maior fica na frente) */
+  zIndex?: number;
   title: string;
   content: string;
   paperColor: string;
@@ -236,6 +248,15 @@ export function isValidStrokesPayloadV1(
         return false;
       }
       const t = item as Record<string, unknown>;
+      if (t.width !== undefined && !isFiniteInRange(t.width, 40, 4000)) {
+        return false;
+      }
+      if (t.height !== undefined && !isFiniteInRange(t.height, 20, 4000)) {
+        return false;
+      }
+      if (t.zIndex !== undefined && !isFiniteInRange(t.zIndex, -10000, 100000)) {
+        return false;
+      }
       return (
         typeof t.id === 'string' &&
         t.id.trim().length > 0 &&
@@ -268,6 +289,15 @@ export function isValidStrokesPayloadV1(
         return false;
       }
       const p = item as Record<string, unknown>;
+      if (p.height !== undefined && !isFiniteInRange(p.height, 40, 4000)) {
+        return false;
+      }
+      if (p.opacity !== undefined && !isFiniteInRange(p.opacity, 0.05, 1)) {
+        return false;
+      }
+      if (p.zIndex !== undefined && !isFiniteInRange(p.zIndex, -10000, 100000)) {
+        return false;
+      }
       return (
         typeof p.id === 'string' &&
         p.id.trim().length > 0 &&
@@ -276,7 +306,7 @@ export function isValidStrokesPayloadV1(
         Number.isFinite(p.x) &&
         typeof p.y === 'number' &&
         Number.isFinite(p.y) &&
-        isFiniteInRange(p.width, 80, 1600) &&
+        isFiniteInRange(p.width, 60, 4000) &&
         typeof p.title === 'string' &&
         typeof p.content === 'string' &&
         typeof p.paperColor === 'string' &&

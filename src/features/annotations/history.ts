@@ -43,16 +43,30 @@ export function normalizePayloadToDocument(
   }));
 
   const textItems: AnnotationTextItem[] = (payload?.textItems ?? []).map(
-    (t) => ({
+    (t, idx) => ({
       ...t,
       layerId: validLayerIds.has(t.layerId) ? t.layerId : firstLayerId,
+      width: typeof t.width === 'number' && Number.isFinite(t.width) ? t.width : 340,
+      zIndex:
+        typeof t.zIndex === 'number' && Number.isFinite(t.zIndex)
+          ? t.zIndex
+          : idx + 1,
     }),
   );
 
+  const baseZ = textItems.length;
   const postItItems: AnnotationPostItItem[] = (payload?.postItItems ?? []).map(
-    (p) => ({
+    (p, idx) => ({
       ...p,
       layerId: validLayerIds.has(p.layerId) ? p.layerId : firstLayerId,
+      opacity:
+        typeof p.opacity === 'number' && Number.isFinite(p.opacity)
+          ? Math.min(1, Math.max(0.1, p.opacity))
+          : 0.96,
+      zIndex:
+        typeof p.zIndex === 'number' && Number.isFinite(p.zIndex)
+          ? p.zIndex
+          : baseZ + idx + 1,
     }),
   );
 

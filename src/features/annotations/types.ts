@@ -11,6 +11,36 @@ import type {
 
 export type EditorTool = StrokeTool | 'text' | 'postit';
 
+export type BrushOnlyTool = Exclude<StrokeTool, 'eraser'>;
+
+export type ToolbarDockEdge = 'bottom' | 'top' | 'left' | 'right';
+
+export type ToolbarItemId =
+  | 'brushes'
+  | 'eraser'
+  | 'tuning'
+  | 'color'
+  | 'text'
+  | 'postit'
+  | 'layers';
+
+export const DEFAULT_TOOLBAR_DOCK_EDGE: ToolbarDockEdge = 'bottom';
+
+export const DEFAULT_TOOLBAR_ITEM_ORDER: readonly ToolbarItemId[] = [
+  'brushes',
+  'eraser',
+  'tuning',
+  'color',
+  'text',
+  'postit',
+  'layers',
+] as const;
+
+export interface SelectedOverlayRef {
+  kind: 'text' | 'postit';
+  id: string;
+}
+
 export interface BrushSettings {
   color: string;
   /** Espessura em pixels da imagem base (1 a 120) */

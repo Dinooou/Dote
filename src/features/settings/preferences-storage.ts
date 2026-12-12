@@ -1,12 +1,27 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  DEFAULT_TOOLBAR_DOCK_EDGE,
+  DEFAULT_TOOLBAR_ITEM_ORDER,
+  type ToolbarDockEdge,
+  type ToolbarItemId,
+} from '@/features/annotations/types';
 
 export const SMOOTH_STROKE_STORAGE_KEY =
   '@dote/preferences:smooth_stroke_v1' as const;
+
+export const TOOLBAR_DOCK_EDGE_STORAGE_KEY =
+  '@dote/preferences:toolbar_dock_edge_v1' as const;
+
+export const TOOLBAR_ITEM_ORDER_STORAGE_KEY =
+  '@dote/preferences:toolbar_item_order_v1' as const;
 
 /**
  * Conforme RF12, "Traço suave" inicia SEMPRE desativado na primeira instalação.
  */
 export const DEFAULT_SMOOTH_STROKE_ENABLED = false as const;
+
+const VALID_DOCK_EDGES = new Set<string>(['bottom', 'top', 'left', 'right']);
+const VALID_TOOLBAR_ITEMS = new Set<string>(DEFAULT_TOOLBAR_ITEM_ORDER);
 
 export interface PreferencesStorageDriver {
   getItem(key: string): Promise<string | null>;
@@ -41,4 +56,76 @@ export async function writeSmoothStrokePreference(
   driver: PreferencesStorageDriver = defaultPreferencesDriver,
 ): Promise<void> {
   await driver.setItem(SMOOTH_STROKE_STORAGE_KEY, enabled ? 'true' : 'false');
+}
+
+export async function readToolbarDockEdgePreference(
+  driver: PreferencesStorageDriver = defaultPreferencesDriver,
+): Promise<ToolbarDockEdge> {
+  try {
+    const raw = await driver.getItem(TOOLBAR_DOCK_EDGE_STORAGE_KEY);
+    if (raw && VALID_DOCK_EDGES.has(raw)) {
+      return raw as ToolbarDockEdge;
+    }
+    return DEFAULT_TOOLBAR_DOCK_EDGE;
+  } catch {
+    return DEFAULT_TOOLBAR_DOCK_EDGE;
+  }
+}
+
+export async function writeToolbarDockEdgePreference(
+  edge: ToolbarDockEdge,
+  driver: PreferencesStorageDriver = defaultPreferencesDriver,
+): Promise<void> {
+  await driver.setItem(TOOLBAR_DOCK_EDGE_STORAGE_KEY, edge);
+}
+
+/**
+ * Normaliza qualquer lista salva garantindo que todos os itens da barra existam sem duplicatas.
+ */
+export function normalizeToolbarItemOrder(raw: unknown): ToolbarItemId[] {
+  if (!Array.isArray(raw)) {
+    return [...DEFAULT_TOOLBAR_ITEM_ORDER];
+  }
+  const seen = new Set<ToolbarItemId>();
+  const result: ToolbarItemId[] = [];
+  for (const entry of raw) {
+    if (typeof entry === 'string' && VALID_TOOLBAR_ITEMS.has(entry)) {
+      const typed = entry as ToolbarItemId;
+      if (!seen.has(typed)) {
+        seen.add(typed);
+        result.push(typed);
+      }
+    }
+  }
+  for (const required of DEFAULT_TOOLBAR_ITEM_ORDER) {
+    if (!seen.has(required)) {
+      result.push(required);
+    }
+  }
+  return result;
+}
+
+export async function readToolbarItemOrderPreference(
+  driver: PreferencesStorageDriver = defaultPreferencesDriver,
+): Promise<ToolbarItemId[]> {
+  try {
+    const raw = await driver.getItem(TOOLBAR_ITEM_ORDER_STORAGE_KEY);
+    if (!raw) {
+      return [...DEFAULT_TOOLBAR_ITEM_ORDER];
+    }
+    return normalizeToolbarItemOrder(JSON.parse(raw));
+  } catch {
+    return [...DEFAULT_TOOLBAR_ITEM_ORDER];
+  }
+}
+
+export async function writeToolbarItemOrderPreference(
+  order: readonly ToolbarItemId[],
+  driver: PreferencesStorageDriver = defaultPreferencesDriver,
+): Promise<void> {
+  const normalized = normalizeToolbarItemOrder(order);
+  await driver.setItem(
+    TOOLBAR_ITEM_ORDER_STORAGE_KEY,
+    JSON.stringify(normalized),
+  );
 }
