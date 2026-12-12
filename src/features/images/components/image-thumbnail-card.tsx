@@ -21,55 +21,58 @@ export function ImageThumbnailCard({
   const updatedLabel = formatLastModifiedLabel(item.effectiveUpdatedAt, now);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Imagem ${item.name}. ${updatedLabel}`}
-      accessibilityHint="Toque para abrir a imagem. Toque longo para ver data exata e ações."
-      delayLongPress={380}
-      onPress={() => onOpen(item)}
-      onLongPress={() => onOpenActions(item)}
-      style={({ pressed }) => [
-        styles.card,
-        pressed ? styles.cardPressed : null,
-      ]}
-    >
-      <View style={styles.thumbFrame}>
-        {item.thumbnailUrl ? (
-          <Image
-            source={{ uri: item.thumbnailUrl }}
-            contentFit="cover"
-            transition={150}
-            style={styles.thumbImage}
-          />
-        ) : (
-          <View style={styles.thumbPlaceholder}>
-            <Ionicons name="image-outline" size={32} color="#94A3B8" />
-          </View>
-        )}
+    <View style={styles.card}>
+      {/* Área clicável principal (irmã do botão de menu, evitando <button> aninhado na Web) */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Imagem ${item.name}. ${updatedLabel}`}
+        accessibilityHint="Toque para abrir a imagem. Toque longo para ver data exata e ações."
+        delayLongPress={380}
+        onPress={() => onOpen(item)}
+        onLongPress={() => onOpenActions(item)}
+        style={({ pressed }) => [
+          styles.mainTouchArea,
+          pressed ? styles.cardPressed : null,
+        ]}
+      >
+        <View style={styles.thumbFrame}>
+          {item.thumbnailUrl ? (
+            <Image
+              source={{ uri: item.thumbnailUrl }}
+              contentFit="cover"
+              transition={150}
+              style={styles.thumbImage}
+            />
+          ) : (
+            <View style={styles.thumbPlaceholder}>
+              <Ionicons name="image-outline" size={32} color="#94A3B8" />
+            </View>
+          )}
+        </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Opções e data exata da imagem ${item.name}`}
-          hitSlop={8}
-          onPress={() => onOpenActions(item)}
-          style={({ pressed }) => [
-            styles.menuOverlayButton,
-            pressed ? styles.menuOverlayPressed : null,
-          ]}
-        >
-          <Ionicons name="ellipsis-vertical" size={18} color="#FFFFFF" />
-        </Pressable>
-      </View>
+        <View style={styles.metaBox}>
+          <Text numberOfLines={1} style={styles.nameText}>
+            {item.name}
+          </Text>
+          <Text numberOfLines={2} style={styles.updatedText}>
+            {updatedLabel}
+          </Text>
+        </View>
+      </Pressable>
 
-      <View style={styles.metaBox}>
-        <Text numberOfLines={1} style={styles.nameText}>
-          {item.name}
-        </Text>
-        <Text numberOfLines={2} style={styles.updatedText}>
-          {updatedLabel}
-        </Text>
-      </View>
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Opções e data exata da imagem ${item.name}`}
+        hitSlop={8}
+        onPress={() => onOpenActions(item)}
+        style={({ pressed }) => [
+          styles.menuOverlayButton,
+          pressed ? styles.menuOverlayPressed : null,
+        ]}
+      >
+        <Ionicons name="ellipsis-vertical" size={18} color="#FFFFFF" />
+      </Pressable>
+    </View>
   );
 }
 
@@ -81,16 +84,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
     overflow: 'hidden',
+    position: 'relative',
+  },
+  mainTouchArea: {
+    flex: 1,
   },
   cardPressed: {
     opacity: 0.9,
-    borderColor: '#93C5FD',
   },
   thumbFrame: {
     width: '100%',
     aspectRatio: 4 / 3,
     backgroundColor: '#E2E8F0',
-    position: 'relative',
   },
   thumbImage: {
     width: '100%',
@@ -105,12 +110,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     right: 8,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: 'rgba(15, 23, 42, 0.62)',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 2,
   },
   menuOverlayPressed: {
     backgroundColor: 'rgba(15, 23, 42, 0.85)',

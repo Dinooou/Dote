@@ -6,6 +6,7 @@ node_modules/
 dist/
 web-build/
 expo-env.d.ts
+public/canvaskit.wasm
 
 # Pastas nativas geradas (CNG / Prebuild) e artefatos de build
 /ios
