@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { AnnotationLayer } from '@/core/supabase/database.types';
+import type { ToolbarDockEdge } from '@/features/annotations/types';
 import { NumericSliderRow } from '@/shared/ui/numeric-slider-row';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 
@@ -17,6 +18,7 @@ export interface LayersPanelModalProps {
   visible: boolean;
   layers: readonly AnnotationLayer[];
   activeLayerId: string;
+  dockEdge?: ToolbarDockEdge;
   onClose: () => void;
   onSelectLayer: (layerId: string) => void;
   onAddLayer: () => void;
@@ -37,6 +39,7 @@ export function LayersPanelModal({
   visible,
   layers,
   activeLayerId,
+  dockEdge = 'bottom',
   onClose,
   onSelectLayer,
   onAddLayer,
@@ -68,7 +71,18 @@ export function LayersPanelModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <View
+        style={[
+          styles.backdrop,
+          dockEdge === 'left'
+            ? styles.anchorLeft
+            : dockEdge === 'right'
+              ? styles.anchorRight
+              : dockEdge === 'top'
+                ? styles.anchorTop
+                : styles.anchorBottom,
+        ]}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheet}>
           <View style={styles.headerRow}>
@@ -247,21 +261,44 @@ export function LayersPanelModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+    backgroundColor: 'rgba(15, 23, 42, 0.08)',
+    padding: 16,
+  },
+  anchorBottom: {
     alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 80,
+  },
+  anchorTop: {
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: 80,
+  },
+  anchorLeft: {
+    alignItems: 'flex-start',
     justifyContent: 'center',
-    padding: 18,
+    paddingLeft: 80,
+  },
+  anchorRight: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingRight: 80,
   },
   sheet: {
     width: '100%',
-    maxWidth: 460,
-    maxHeight: '85%',
+    maxWidth: 360,
+    maxHeight: '78%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    gap: 14,
+    borderRadius: 22,
+    padding: 16,
+    gap: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    shadowColor: '#1E1B4B',
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 12,
   },
   headerRow: {
     flexDirection: 'row',

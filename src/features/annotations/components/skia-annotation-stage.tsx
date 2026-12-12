@@ -1,12 +1,19 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
-  type GestureResponderEvent,
   type LayoutChangeEvent,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -35,8 +42,12 @@ import type {
   AnnotationStroke,
   AnnotationTextItem,
   StrokePointTuple,
+  StrokeTool,
 } from '@/core/supabase/database.types';
-import { isBrushOrEraserTool } from '@/features/annotations/components/drawing-toolbar';
+import {
+  type OverlayBoxGeometryPatch,
+  ResizableOverlayBox,
+} from '@/features/annotations/components/resizable-overlay-box';
 import {
   buildRenderableStroke,
   clampCameraViewport,
@@ -55,9 +66,21 @@ import {
   MAX_CAMERA_SCALE,
   MIN_CAMERA_SCALE,
   type RenderableStrokeDescriptor,
+  type SelectedOverlayRef,
   TEXT_PRESET_CONFIG,
+  type ToolbarDockEdge,
 } from '@/features/annotations/types';
 import { generateUuid } from '@/shared/utils/uuid';
+
+export function isStrokeDrawingTool(tool: EditorTool): tool is StrokeTool {
+  return (
+    tool === 'pen' ||
+    tool === 'pencil' ||
+    tool === 'brush' ||
+    tool === 'highlighter' ||
+    tool === 'eraser'
+  );
+}
 
 export interface SkiaAnnotationStageProps {
   imageUri: string;
@@ -71,14 +94,28 @@ export interface SkiaAnnotationStageProps {
   activeTool: EditorTool;
   brushSettings: BrushSettings;
   smoothStrokeEnabled: boolean;
+  toolbarDockEdge: ToolbarDockEdge;
+  selectedOverlay: SelectedOverlayRef | null;
+  inlineEditingId: string | null;
+  onSelectOverlay: (target: SelectedOverlayRef | null) => void;
+  onSetInlineEditingId: (id: string | null) => void;
   onCommitStroke: (stroke: AnnotationStroke) => void;
-  onRequestAddTextAt: (imageX: number, imageY: number) => void;
-  onRequestEditText: (item: AnnotationTextItem) => void;
-  onMoveTextItem: (id: string, nextX: number, nextY: number) => void;
-  onRequestAddPostItAt: (imageX: number, imageY: number) => void;
-  onRequestEditPostIt: (item: AnnotationPostItItem) => void;
-  onMovePostItItem: (id: string, nextX: number, nextY: number) => void;
-  onTogglePostItCollapsed: (id: string) => void;
+  onCreateTextAt: (imageX: number, imageY: number) => void;
+  onUpdateTextItem: (
+    id: string,
+    patch: Partial<Omit<AnnotationTextItem, 'id'>>,
+  ) => void;
+  onCreatePostItAt: (imageX: number, imageY: number) => void;
+  onUpdatePostItItem: (
+    id: string,
+    patch: Partial<Omit<AnnotationPostItItem, 'id'>>,
+  ) => void;
+  onReorderOverlayZ: (
+    target: SelectedOverlayRef,
+    direction: 'forward' | 'backward',
+  ) => void;
+  onDuplicateOverlay: (target: SelectedOverlayRef) => void;
+  onDeleteOverlay: (target: SelectedOverlayRef) => void;
 }
 
 const INITIAL_CAMERA: CameraViewportState = {
@@ -151,113 +188,6 @@ const MemoizedFinishedStrokes = memo(function MemoizedFinishedStrokes({
   );
 });
 
-interface DraggableOverlayBoxProps {
-  imageX: number;
-  imageY: number;
-  totalScale: number;
-  screenX: number;
-  screenY: number;
-  opacity: number;
-  onTap: () => void;
-  onCommitMove: (nextImageX: number, nextImageY: number) => void;
-  children: React.ReactNode;
-}
-
-/**
- * Container flutuante sincronizado com o zoom/pan da página que permite:
- * - Toque simples -> abrir modal de edição do Texto ou Post-it;
- * - Arrastar com 1 dedo/mouse -> reposicionar suavemente em tempo real.
- */
-function DraggableOverlayBox({
-  imageX,
-  imageY,
-  totalScale,
-  screenX,
-  screenY,
-  opacity,
-  onTap,
-  onCommitMove,
-  children,
-}: DraggableOverlayBoxProps) {
-  const dragStartRef = useRef<{
-    pageX: number;
-    pageY: number;
-    moved: boolean;
-  } | null>(null);
-  const [dragOffset, setDragOffset] = useState<{ dx: number; dy: number }>({
-    dx: 0,
-    dy: 0,
-  });
-
-  const handleGrant = (e: GestureResponderEvent) => {
-    dragStartRef.current = {
-      pageX: e.nativeEvent.pageX,
-      pageY: e.nativeEvent.pageY,
-      moved: false,
-    };
-    setDragOffset({ dx: 0, dy: 0 });
-  };
-
-  const handleMove = (e: GestureResponderEvent) => {
-    const start = dragStartRef.current;
-    if (!start) {
-      return;
-    }
-    const dx = e.nativeEvent.pageX - start.pageX;
-    const dy = e.nativeEvent.pageY - start.pageY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
-      start.moved = true;
-    }
-    setDragOffset({ dx, dy });
-  };
-
-  const handleRelease = (e: GestureResponderEvent) => {
-    const start = dragStartRef.current;
-    dragStartRef.current = null;
-
-    if (!start) {
-      setDragOffset({ dx: 0, dy: 0 });
-      return;
-    }
-
-    const dx = e.nativeEvent.pageX - start.pageX;
-    const dy = e.nativeEvent.pageY - start.pageY;
-    setDragOffset({ dx: 0, dy: 0 });
-
-    if (!start.moved) {
-      onTap();
-      return;
-    }
-
-    const safeScale = Math.max(0.05, totalScale);
-    const nextX = Math.max(0, Math.round((imageX + dx / safeScale) * 100) / 100);
-    const nextY = Math.max(0, Math.round((imageY + dy / safeScale) * 100) / 100);
-    onCommitMove(nextX, nextY);
-  };
-
-  return (
-    <View
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
-      onResponderGrant={handleGrant}
-      onResponderMove={handleMove}
-      onResponderRelease={handleRelease}
-      onResponderTerminate={() => {
-        dragStartRef.current = null;
-        setDragOffset({ dx: 0, dy: 0 });
-      }}
-      style={{
-        position: 'absolute',
-        left: screenX + dragOffset.dx,
-        top: screenY + dragOffset.dy,
-        opacity,
-      }}
-    >
-      {children}
-    </View>
-  );
-}
-
 interface LiveStrokeState {
   layerId: string;
   path: SkPath;
@@ -267,6 +197,10 @@ interface LiveStrokeState {
   blurSigma: number;
   isEraser: boolean;
 }
+
+type UnifiedOverlayEntry =
+  | { kind: 'text'; zIndex: number; item: AnnotationTextItem }
+  | { kind: 'postit'; zIndex: number; item: AnnotationPostItItem };
 
 export default function SkiaAnnotationStage({
   imageUri,
@@ -280,14 +214,19 @@ export default function SkiaAnnotationStage({
   activeTool,
   brushSettings,
   smoothStrokeEnabled,
+  toolbarDockEdge,
+  selectedOverlay,
+  inlineEditingId,
+  onSelectOverlay,
+  onSetInlineEditingId,
   onCommitStroke,
-  onRequestAddTextAt,
-  onRequestEditText,
-  onMoveTextItem,
-  onRequestAddPostItAt,
-  onRequestEditPostIt,
-  onMovePostItItem,
-  onTogglePostItCollapsed,
+  onCreateTextAt,
+  onUpdateTextItem,
+  onCreatePostItAt,
+  onUpdatePostItItem,
+  onReorderOverlayZ,
+  onDuplicateOverlay,
+  onDeleteOverlay,
 }: SkiaAnnotationStageProps) {
   const skImage = useImage(imageUri);
 
@@ -298,7 +237,6 @@ export default function SkiaAnnotationStage({
   const [camera, setCamera] = useState<CameraViewportState>(INITIAL_CAMERA);
   const cameraRef = useRef<CameraViewportState>(INITIAL_CAMERA);
 
-  // Estado incremental leve do traço em andamento (atualizado via requestAnimationFrame a 60fps!)
   const [liveStroke, setLiveStroke] = useState<LiveStrokeState | null>(null);
   const workingPathBuilderRef = useRef<SkPathBuilder | null>(null);
   const draftPointsRef = useRef<StrokePointTuple[]>([]);
@@ -309,6 +247,7 @@ export default function SkiaAnnotationStage({
   const tapPlacementCandidateRef = useRef<{
     imageX: number;
     imageY: number;
+    isInsideImage: boolean;
     startScreenX: number;
     startScreenY: number;
     movedTooFar: boolean;
@@ -404,8 +343,7 @@ export default function SkiaAnnotationStage({
   }, [flushLiveStrokeToScreen]);
 
   // ---------------------------------------------------------------------------
-  // Gesto 1: 1 dedo / caneta stylus / mouse -> Desenho em TEMPO REAL (disableReanimated: true!)
-  // Nota: disableReanimated: true garante no RNGH v3 que onUpdate dispare continuamente na JS thread!
+  // Gesto 1: 1 dedo / stylus / mouse -> Desenho em TEMPO REAL ou clique no fundo
   // ---------------------------------------------------------------------------
   const singlePointerGesture = usePanGesture({
     disableReanimated: true,
@@ -428,19 +366,27 @@ export default function SkiaAnnotationStage({
         imageHeight,
       });
 
-      if (!pt.isInsideImage || !activeLayerIsVisible) {
-        cancelDraftStroke();
-        return;
-      }
-
-      if (!isBrushOrEraserTool(activeTool)) {
+      // Se houver um Texto/Post-it selecionado e o usuário clicar fora no fundo:
+      // se a ferramenta não for pincel, prepara candidato de toque para desselecionar ou criar novo item
+      if (!isStrokeDrawingTool(activeTool)) {
         tapPlacementCandidateRef.current = {
           imageX: pt.x,
           imageY: pt.y,
+          isInsideImage: pt.isInsideImage,
           startScreenX: event.x,
           startScreenY: event.y,
           movedTooFar: false,
         };
+        return;
+      }
+
+      if (selectedOverlay) {
+        onSelectOverlay(null);
+        onSetInlineEditingId(null);
+      }
+
+      if (!pt.isInsideImage || !activeLayerIsVisible) {
+        cancelDraftStroke();
         return;
       }
 
@@ -464,7 +410,7 @@ export default function SkiaAnnotationStage({
         return;
       }
 
-      if (!isBrushOrEraserTool(activeTool)) {
+      if (!isStrokeDrawingTool(activeTool)) {
         const candidate = tapPlacementCandidateRef.current;
         if (candidate) {
           const dx = event.x - candidate.startScreenX;
@@ -499,7 +445,6 @@ export default function SkiaAnnotationStage({
           return;
         }
 
-        // Incrementa a curva quadrática incrementalmente em O(1) sem reprocessar o início!
         const midX = (last[0] + pt.x) / 2;
         const midY = (last[1] + pt.y) / 2;
         workingPathBuilderRef.current.quadTo(last[0], last[1], midX, midY);
@@ -511,7 +456,7 @@ export default function SkiaAnnotationStage({
       scheduleLiveStrokeFlush();
     },
     onFinalize: (event) => {
-      if (!isBrushOrEraserTool(activeTool)) {
+      if (!isStrokeDrawingTool(activeTool)) {
         const candidate = tapPlacementCandidateRef.current;
         tapPlacementCandidateRef.current = null;
         if (
@@ -520,10 +465,18 @@ export default function SkiaAnnotationStage({
           !event.canceled &&
           !isMultiTouchActiveRef.current
         ) {
-          if (activeTool === 'text') {
-            onRequestAddTextAt(candidate.imageX, candidate.imageY);
-          } else {
-            onRequestAddPostItAt(candidate.imageX, candidate.imageY);
+          // Se já havia uma caixa selecionada, o primeiro toque fora apenas fecha a seleção (como no Canva/PowerPoint!)
+          if (selectedOverlay || inlineEditingId) {
+            onSelectOverlay(null);
+            onSetInlineEditingId(null);
+            return;
+          }
+          if (candidate.isInsideImage) {
+            if (activeTool === 'text') {
+              onCreateTextAt(candidate.imageX, candidate.imageY);
+            } else {
+              onCreatePostItAt(candidate.imageX, candidate.imageY);
+            }
           }
         }
         return;
@@ -654,7 +607,6 @@ export default function SkiaAnnotationStage({
     twoFingerPanGesture,
   );
 
-  // Agrupa descritores de traços finalizados por camada (memoizado)
   const descriptorsByLayerId = useMemo(() => {
     const map = new Map<string, RenderableStrokeDescriptor[]>();
     for (const stroke of strokes) {
@@ -682,6 +634,27 @@ export default function SkiaAnnotationStage({
     }
     return m;
   }, [layers]);
+
+  // Ordenação visual unificada (Textos + Post-its) por zIndex crescente
+  const orderedOverlays = useMemo<UnifiedOverlayEntry[]>(() => {
+    const entries: UnifiedOverlayEntry[] = [];
+    textItems.forEach((item, idx) => {
+      entries.push({
+        kind: 'text',
+        zIndex: item.zIndex ?? idx + 1,
+        item,
+      });
+    });
+    const offset = textItems.length;
+    postItItems.forEach((item, idx) => {
+      entries.push({
+        kind: 'postit',
+        zIndex: item.zIndex ?? offset + idx + 1,
+        item,
+      });
+    });
+    return entries.sort((a, b) => a.zIndex - b.zIndex);
+  }, [postItItems, textItems]);
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -735,11 +708,23 @@ export default function SkiaAnnotationStage({
 
   const zoomPercent = Math.round(camera.scale * 100);
 
+  // Posiciona a pílula de zoom dinamicamente sem colidir com a extremidade escolhida da barra!
+  const zoomPositionStyle =
+    toolbarDockEdge === 'bottom'
+      ? styles.zoomTopRight
+      : toolbarDockEdge === 'right'
+        ? styles.zoomBottomLeft
+        : styles.zoomBottomRight;
+
   return (
-    <View onLayout={handleLayout} style={styles.stageContainer} {...webWheelProps}>
+    <View
+      onLayout={handleLayout}
+      style={styles.stageContainer}
+      {...webWheelProps}
+    >
       {!skImage ? (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color="#1D4ED8" />
+          <ActivityIndicator size="large" color="#6366F1" />
           <Text style={styles.loadingText}>Carregando página...</Text>
         </View>
       ) : null}
@@ -765,7 +750,6 @@ export default function SkiaAnnotationStage({
                     height: imageHeight,
                   }}
                 >
-                  {/* Folha branca base e foto original intacta ao fundo */}
                   <Rect
                     x={0}
                     y={0}
@@ -784,8 +768,6 @@ export default function SkiaAnnotationStage({
                     />
                   ) : null}
 
-                  {/* Cada Layer é isolada em um buffer offscreen (<Group layer>):
-                      a borracha (blendMode="dstOut") recorta APENAS a tinta daquela camada! */}
                   {layers.map((layer) => {
                     if (!layer.visible || layer.opacity <= 0) {
                       return null;
@@ -838,66 +820,142 @@ export default function SkiaAnnotationStage({
             </View>
           </GestureDetector>
 
-          {/* Camada interativa de Textos Editáveis e Stickers Post-it sincronizada com o Zoom/Pan */}
+          {/* Camada interativa de Textos e Post-its redimensionáveis pelas bordas (PowerPoint / Canva) */}
           <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-            {textItems.map((item) => {
-              const parentLayer = visibleLayerMap.get(item.layerId);
-              if (!parentLayer || parentLayer.opacity <= 0) {
-                return null;
-              }
-              const pos = imageToScreenPoint({
-                imageX: item.x,
-                imageY: item.y,
-                camera,
-                contain,
-              });
-              const fontPlatform = FONT_FAMILY_OPTIONS.find(
-                (f) => f.id === item.fontFamily,
-              )?.platformFont;
-              const scaledFontSize = Math.max(8, item.fontSize * pos.totalScale);
+            {orderedOverlays.map((entry) => {
+              if (entry.kind === 'text') {
+                const item = entry.item;
+                const parentLayer = visibleLayerMap.get(item.layerId);
+                if (!parentLayer || parentLayer.opacity <= 0) {
+                  return null;
+                }
+                const pos = imageToScreenPoint({
+                  imageX: item.x,
+                  imageY: item.y,
+                  camera,
+                  contain,
+                });
+                const fontPlatform = FONT_FAMILY_OPTIONS.find(
+                  (f) => f.id === item.fontFamily,
+                )?.platformFont;
+                const isSelected =
+                  selectedOverlay?.kind === 'text' &&
+                  selectedOverlay.id === item.id;
+                const isEditing = isSelected && inlineEditingId === item.id;
+                const ref: SelectedOverlayRef = { kind: 'text', id: item.id };
 
-              return (
-                <DraggableOverlayBox
-                  key={item.id}
-                  imageX={item.x}
-                  imageY={item.y}
-                  totalScale={pos.totalScale}
-                  screenX={pos.screenX}
-                  screenY={pos.screenY}
-                  opacity={parentLayer.opacity}
-                  onTap={() => onRequestEditText(item)}
-                  onCommitMove={(nx, ny) => onMoveTextItem(item.id, nx, ny)}
-                >
-                  <View
-                    style={[
-                      styles.textOverlayBadge,
-                      {
-                        backgroundColor:
-                          item.backgroundColor === 'transparent'
-                            ? 'transparent'
-                            : item.backgroundColor,
-                        paddingHorizontal: Math.max(4, 8 * pos.totalScale),
-                        paddingVertical: Math.max(2, 4 * pos.totalScale),
-                        borderRadius: Math.max(4, 8 * pos.totalScale),
-                      },
-                    ]}
+                return (
+                  <ResizableOverlayBox
+                    key={`text-${item.id}`}
+                    imageX={item.x}
+                    imageY={item.y}
+                    imageWidthPx={item.width ?? 340}
+                    imageHeightPx={item.height}
+                    baseFontSize={item.fontSize}
+                    minWidthPx={70}
+                    minHeightPx={32}
+                    scaleFontOnCorners
+                    totalScale={pos.totalScale}
+                    screenX={pos.screenX}
+                    screenY={pos.screenY}
+                    opacity={parentLayer.opacity}
+                    zIndex={entry.zIndex}
+                    isSelected={isSelected}
+                    isEditingInline={isEditing}
+                    onSelect={() => {
+                      onSelectOverlay(ref);
+                      onSetInlineEditingId(null);
+                    }}
+                    onStartInlineEdit={() => {
+                      onSelectOverlay(ref);
+                      onSetInlineEditingId(isEditing ? null : item.id);
+                    }}
+                    onBringForward={() => onReorderOverlayZ(ref, 'forward')}
+                    onSendBackward={() => onReorderOverlayZ(ref, 'backward')}
+                    onDuplicate={() => onDuplicateOverlay(ref)}
+                    onDelete={() => onDeleteOverlay(ref)}
+                    onCommitGeometry={(patch: OverlayBoxGeometryPatch) => {
+                      onUpdateTextItem(item.id, {
+                        x: patch.x,
+                        y: patch.y,
+                        width: patch.width,
+                        height: patch.height,
+                        ...(patch.fontSize !== undefined
+                          ? { fontSize: patch.fontSize }
+                          : {}),
+                      });
+                    }}
                   >
-                    <Text
-                      style={{
-                        color: item.textColor,
-                        fontSize: scaledFontSize,
-                        fontFamily: fontPlatform,
-                        fontWeight: TEXT_PRESET_CONFIG[item.preset].fontWeight,
-                      }}
-                    >
-                      {item.content}
-                    </Text>
-                  </View>
-                </DraggableOverlayBox>
-              );
-            })}
+                    {({ scaledWidth, scaledMinHeight, scaledFontSize }) => {
+                      const effectiveFont =
+                        scaledFontSize ??
+                        Math.max(9, item.fontSize * pos.totalScale);
 
-            {postItItems.map((note) => {
+                      return (
+                        <View
+                          style={[
+                            styles.textBoxSurface,
+                            {
+                              width: scaledWidth,
+                              minHeight: scaledMinHeight,
+                              backgroundColor:
+                                item.backgroundColor === 'transparent'
+                                  ? 'transparent'
+                                  : item.backgroundColor,
+                              paddingHorizontal: Math.max(
+                                6,
+                                10 * pos.totalScale,
+                              ),
+                              paddingVertical: Math.max(4, 6 * pos.totalScale),
+                              borderRadius: Math.max(4, 8 * pos.totalScale),
+                            },
+                          ]}
+                        >
+                          {isEditing ? (
+                            <TextInput
+                              value={item.content}
+                              onChangeText={(nextText) =>
+                                onUpdateTextItem(item.id, { content: nextText })
+                              }
+                              multiline
+                              autoFocus
+                              placeholder="Digite seu texto..."
+                              placeholderTextColor="rgba(100, 116, 139, 0.7)"
+                              style={[
+                                styles.inlineTextInput,
+                                {
+                                  color: item.textColor,
+                                  fontSize: effectiveFont,
+                                  fontFamily: fontPlatform,
+                                  fontWeight:
+                                    TEXT_PRESET_CONFIG[item.preset].fontWeight,
+                                },
+                              ]}
+                            />
+                          ) : (
+                            <Text
+                              style={{
+                                color: item.textColor,
+                                fontSize: effectiveFont,
+                                fontFamily: fontPlatform,
+                                fontWeight:
+                                  TEXT_PRESET_CONFIG[item.preset].fontWeight,
+                              }}
+                            >
+                              {item.content.length > 0
+                                ? item.content
+                                : 'Toque para digitar...'}
+                            </Text>
+                          )}
+                        </View>
+                      );
+                    }}
+                  </ResizableOverlayBox>
+                );
+              }
+
+              // Renderização de Post-it / Sticker redimensionável + opacidade própria
+              const note = entry.item;
               const parentLayer = visibleLayerMap.get(note.layerId);
               if (!parentLayer || parentLayer.opacity <= 0) {
                 return null;
@@ -908,90 +966,184 @@ export default function SkiaAnnotationStage({
                 camera,
                 contain,
               });
-              const scaledWidth = Math.max(
-                110,
-                (note.collapsed ? 180 : note.width) * pos.totalScale,
-              );
-              const scaledFont = Math.max(10, note.fontSize * pos.totalScale);
+              const noteOpacity =
+                parentLayer.opacity *
+                Math.min(1, Math.max(0.1, note.opacity ?? 0.96));
+              const isSelected =
+                selectedOverlay?.kind === 'postit' &&
+                selectedOverlay.id === note.id;
+              const isEditing = isSelected && inlineEditingId === note.id;
+              const ref: SelectedOverlayRef = { kind: 'postit', id: note.id };
 
               return (
-                <DraggableOverlayBox
-                  key={note.id}
+                <ResizableOverlayBox
+                  key={`postit-${note.id}`}
                   imageX={note.x}
                   imageY={note.y}
+                  imageWidthPx={note.collapsed ? 190 : note.width}
+                  imageHeightPx={note.collapsed ? undefined : note.height}
+                  baseFontSize={note.fontSize}
+                  minWidthPx={120}
+                  minHeightPx={80}
+                  disableVerticalResize={Boolean(note.collapsed)}
                   totalScale={pos.totalScale}
                   screenX={pos.screenX}
                   screenY={pos.screenY}
-                  opacity={parentLayer.opacity}
-                  onTap={() => onRequestEditPostIt(note)}
-                  onCommitMove={(nx, ny) => onMovePostItItem(note.id, nx, ny)}
+                  opacity={noteOpacity}
+                  zIndex={entry.zIndex}
+                  isSelected={isSelected}
+                  isEditingInline={isEditing}
+                  onSelect={() => {
+                    onSelectOverlay(ref);
+                    onSetInlineEditingId(null);
+                  }}
+                  onStartInlineEdit={() => {
+                    if (note.collapsed) {
+                      onUpdatePostItItem(note.id, { collapsed: false });
+                    }
+                    onSelectOverlay(ref);
+                    onSetInlineEditingId(isEditing ? null : note.id);
+                  }}
+                  onBringForward={() => onReorderOverlayZ(ref, 'forward')}
+                  onSendBackward={() => onReorderOverlayZ(ref, 'backward')}
+                  onDuplicate={() => onDuplicateOverlay(ref)}
+                  onDelete={() => onDeleteOverlay(ref)}
+                  onCommitGeometry={(patch: OverlayBoxGeometryPatch) => {
+                    onUpdatePostItItem(note.id, {
+                      x: patch.x,
+                      y: patch.y,
+                      ...(note.collapsed ? {} : { width: patch.width }),
+                      ...(note.collapsed ? {} : { height: patch.height }),
+                    });
+                  }}
                 >
-                  <View
-                    style={[
-                      styles.postItSticker,
-                      {
-                        width: scaledWidth,
-                        backgroundColor: note.paperColor,
-                      },
-                    ]}
-                  >
-                    <View style={styles.postItHeaderRow}>
-                      <Text
-                        numberOfLines={1}
+                  {({ scaledWidth, scaledMinHeight }) => {
+                    const scaledFont = Math.max(
+                      10,
+                      note.fontSize * pos.totalScale,
+                    );
+                    return (
+                      <View
                         style={[
-                          styles.postItTitleText,
+                          styles.postItSticker,
                           {
-                            color: note.textColor,
-                            fontSize: Math.max(11, scaledFont * 0.92),
+                            width: scaledWidth,
+                            minHeight: note.collapsed
+                              ? undefined
+                              : scaledMinHeight,
+                            backgroundColor: note.paperColor,
                           },
                         ]}
                       >
-                        {note.title || 'Post-it'}
-                      </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          note.collapsed
-                            ? 'Expandir Post-it'
-                            : 'Recolher Post-it'
-                        }
-                        hitSlop={8}
-                        onPress={() => onTogglePostItCollapsed(note.id)}
-                        style={styles.collapsePostItBtn}
-                      >
-                        <Ionicons
-                          name={
-                            note.collapsed
-                              ? 'chevron-down-outline'
-                              : 'remove-outline'
-                          }
-                          size={15}
-                          color={note.textColor}
-                        />
-                      </Pressable>
-                    </View>
+                        <View style={styles.postItHeaderRow}>
+                          {isEditing ? (
+                            <TextInput
+                              value={note.title}
+                              onChangeText={(nextTitle) =>
+                                onUpdatePostItItem(note.id, {
+                                  title: nextTitle,
+                                })
+                              }
+                              placeholder="Título do Post-it..."
+                              placeholderTextColor="rgba(15, 23, 42, 0.45)"
+                              style={[
+                                styles.postItTitleInput,
+                                {
+                                  color: note.textColor,
+                                  fontSize: Math.max(11, scaledFont * 0.94),
+                                },
+                              ]}
+                            />
+                          ) : (
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.postItTitleText,
+                                {
+                                  color: note.textColor,
+                                  fontSize: Math.max(11, scaledFont * 0.94),
+                                },
+                              ]}
+                            >
+                              {note.title || 'Post-it'}
+                            </Text>
+                          )}
 
-                    {!note.collapsed && note.content.trim().length > 0 ? (
-                      <Text
-                        style={{
-                          color: note.textColor,
-                          fontSize: scaledFont,
-                          lineHeight: scaledFont * 1.32,
-                        }}
-                      >
-                        {note.content}
-                      </Text>
-                    ) : null}
-                  </View>
-                </DraggableOverlayBox>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              note.collapsed
+                                ? 'Expandir Post-it'
+                                : 'Recolher Post-it'
+                            }
+                            hitSlop={8}
+                            onPress={() =>
+                              onUpdatePostItItem(note.id, {
+                                collapsed: !note.collapsed,
+                              })
+                            }
+                            style={styles.collapsePostItBtn}
+                          >
+                            <Ionicons
+                              name={
+                                note.collapsed
+                                  ? 'chevron-down-outline'
+                                  : 'remove-outline'
+                              }
+                              size={15}
+                              color={note.textColor}
+                            />
+                          </Pressable>
+                        </View>
+
+                        {!note.collapsed ? (
+                          isEditing ? (
+                            <TextInput
+                              value={note.content}
+                              onChangeText={(nextBody) =>
+                                onUpdatePostItItem(note.id, {
+                                  content: nextBody,
+                                })
+                              }
+                              multiline
+                              autoFocus
+                              placeholder="Escreva o lembrete..."
+                              placeholderTextColor="rgba(15, 23, 42, 0.42)"
+                              style={[
+                                styles.postItBodyInput,
+                                {
+                                  color: note.textColor,
+                                  fontSize: scaledFont,
+                                  lineHeight: scaledFont * 1.3,
+                                },
+                              ]}
+                            />
+                          ) : (
+                            <Text
+                              style={{
+                                color: note.textColor,
+                                fontSize: scaledFont,
+                                lineHeight: scaledFont * 1.3,
+                              }}
+                            >
+                              {note.content.trim().length > 0
+                                ? note.content
+                                : 'Toque para escrever...'}
+                            </Text>
+                          )
+                        ) : null}
+                      </View>
+                    );
+                  }}
+                </ResizableOverlayBox>
               );
             })}
           </View>
         </>
       ) : null}
 
-      {/* Pílula flutuante de Zoom em Tema Claro */}
-      <View style={styles.zoomControlsPill}>
+      {/* Pílula flutuante viva de Zoom (reposiciona automaticamente conforme a aba de ferramentas) */}
+      <View style={[styles.zoomControlsPill, zoomPositionStyle]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Reduzir zoom"
@@ -1001,9 +1153,9 @@ export default function SkiaAnnotationStage({
         >
           <Ionicons
             name="remove"
-            size={18}
+            size={17}
             color={
-              camera.scale <= MIN_CAMERA_SCALE + 0.01 ? '#CBD5E1' : '#0F172A'
+              camera.scale <= MIN_CAMERA_SCALE + 0.01 ? '#CBD5E1' : '#334155'
             }
           />
         </Pressable>
@@ -1026,9 +1178,9 @@ export default function SkiaAnnotationStage({
         >
           <Ionicons
             name="add"
-            size={18}
+            size={17}
             color={
-              camera.scale >= MAX_CAMERA_SCALE - 0.01 ? '#CBD5E1' : '#0F172A'
+              camera.scale >= MAX_CAMERA_SCALE - 0.01 ? '#CBD5E1' : '#334155'
             }
           />
         </Pressable>
@@ -1040,7 +1192,7 @@ export default function SkiaAnnotationStage({
 const styles = StyleSheet.create({
   stageContainer: {
     flex: 1,
-    backgroundColor: '#E2E8F0', // Mesa de estudo clara destacando a folha de caderno
+    backgroundColor: '#EEF2F7',
     position: 'relative',
     overflow: 'hidden',
   },
@@ -1061,67 +1213,103 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#475569',
+    color: '#64748B',
   },
-  textOverlayBadge: {
-    maxWidth: 520,
+  textBoxSurface: {
+    justifyContent: 'flex-start',
+  },
+  inlineTextInput: {
+    padding: 0,
+    margin: 0,
+    minHeight: 24,
   },
   postItSticker: {
-    borderRadius: 10,
-    padding: 10,
+    borderRadius: 12,
+    padding: 11,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.16)',
+    borderColor: 'rgba(15, 23, 42, 0.12)',
     shadowColor: '#0F172A',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
-    gap: 4,
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+    gap: 6,
   },
   postItHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(15, 23, 42, 0.08)',
+    paddingBottom: 4,
   },
   postItTitleText: {
     flex: 1,
     fontWeight: '800',
   },
+  postItTitleInput: {
+    flex: 1,
+    fontWeight: '800',
+    padding: 0,
+    margin: 0,
+  },
+  postItBodyInput: {
+    padding: 0,
+    margin: 0,
+    minHeight: 44,
+    textAlignVertical: 'top',
+  },
   collapsePostItBtn: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(15, 23, 42, 0.07)',
   },
   zoomControlsPill: {
     position: 'absolute',
-    right: 12,
-    bottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    overflow: 'hidden',
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+    paddingHorizontal: 2,
+  },
+  zoomBottomRight: {
+    right: 14,
+    bottom: 14,
+  },
+  zoomTopRight: {
+    right: 14,
+    top: 14,
+  },
+  zoomBottomLeft: {
+    left: 14,
+    bottom: 14,
   },
   zoomIconBtn: {
-    width: 40,
-    height: 40,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
   zoomLabelBtn: {
-    minHeight: 40,
+    minHeight: 34,
     paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   zoomLabelText: {
-    color: '#0F172A',
+    color: '#334155',
     fontSize: 12,
     fontWeight: '800',
   },

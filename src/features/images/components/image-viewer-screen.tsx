@@ -7,6 +7,8 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
+  type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -23,18 +25,12 @@ import type {
 import { ColorMatrixPickerModal } from '@/features/annotations/components/color-matrix-picker-modal';
 import {
   DrawingToolbar,
+  isBrushOnlyTool,
   isBrushOrEraserTool,
 } from '@/features/annotations/components/drawing-toolbar';
 import { LayersPanelModal } from '@/features/annotations/components/layers-panel-modal';
-import {
-  type PostItDraft,
-  PostItEditorModal,
-} from '@/features/annotations/components/postit-editor-modal';
+import { OverlayInspectorBar } from '@/features/annotations/components/overlay-inspector-bar';
 import { SkiaStageHost } from '@/features/annotations/components/skia-stage-host';
-import {
-  type TextItemDraft,
-  TextItemEditorModal,
-} from '@/features/annotations/components/text-item-editor-modal';
 import {
   type AnnotationHistoryState,
   appendStrokeToHistory,
@@ -48,10 +44,13 @@ import {
 import { getAnnotationsRepository } from '@/features/annotations/repository';
 import {
   type AnnotationDocument,
+  type BrushOnlyTool,
   type BrushSettings,
   type BrushSettingsMap,
   DEFAULT_BRUSH_SETTINGS,
   type EditorTool,
+  type SelectedOverlayRef,
+  TEXT_PRESET_CONFIG,
 } from '@/features/annotations/types';
 import { useAuth } from '@/features/auth/auth-context';
 import { ImageActionsModal } from '@/features/images/components/image-actions-modal';
@@ -65,8 +64,6 @@ import type {
 } from '@/features/images/types';
 import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
-import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
-import { useNowTicker } from '@/shared/utils/use-now-ticker';
 import { generateUuid } from '@/shared/utils/uuid';
 
 export interface ImageViewerScreenProps {
@@ -75,12 +72,32 @@ export interface ImageViewerScreenProps {
 
 const SAVE_DEBOUNCE_MS = 450;
 
+function computeNextMaxZIndex(doc: AnnotationDocument): number {
+  let maxZ = 0;
+  for (const t of doc.textItems) {
+    if (typeof t.zIndex === 'number' && t.zIndex > maxZ) {
+      maxZ = t.zIndex;
+    }
+  }
+  for (const p of doc.postItItems) {
+    if (typeof p.zIndex === 'number' && p.zIndex > maxZ) {
+      maxZ = p.zIndex;
+    }
+  }
+  return maxZ + 1;
+}
+
 export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   const router = useRouter();
   const navigation = useNavigation();
   const { user } = useAuth();
-  const { smoothStrokeEnabled } = usePreferences();
-  const now = useNowTicker(30_000);
+  const {
+    smoothStrokeEnabled,
+    toolbarDockEdge,
+    toolbarItemOrder,
+    setToolbarDockEdge,
+    setToolbarItemOrder,
+  } = usePreferences();
 
   const imagesRepository = useMemo(() => getImagesRepository(), []);
   const annotationsRepository = useMemo(() => getAnnotationsRepository(), []);
@@ -95,9 +112,14 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
     'idle' | 'saving' | 'saved' | 'error'
   >('idle');
 
-  // Ferramentas estilo Sketchbook: cada pincel/borracha lembra sua própria cor, espessura, dureza e opacidade
+  const [workspaceSize, setWorkspaceSize] = useState<{
+    width: number;
+    height: number;
+  }>({ width: 0, height: 0 });
+
+  // Ferramentas Sketchbook: botão único de pincéis + borracha + textos + post-its
   const [activeTool, setActiveTool] = useState<EditorTool>('pen');
-  const [lastBrushTool, setLastBrushTool] = useState<StrokeTool>('pen');
+  const [activeBrushTool, setActiveBrushTool] = useState<BrushOnlyTool>('pen');
   const [brushMap, setBrushMap] = useState<BrushSettingsMap>(() => ({
     pen: { ...DEFAULT_BRUSH_SETTINGS.pen },
     pencil: { ...DEFAULT_BRUSH_SETTINGS.pencil },
@@ -106,29 +128,29 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
     eraser: { ...DEFAULT_BRUSH_SETTINGS.eraser },
   }));
 
-  // Modais de recursos do Sketchbook (Matriz de Cor, Camadas, Texto Rich e Post-its)
-  const [isColorMatrixOpen, setIsColorMatrixOpen] = useState(false);
-  const [isLayersOpen, setIsLayersOpen] = useState(false);
-  const [textModalState, setTextModalState] = useState<{
+  // Seleção inline de Textos e Post-its (sem modais centrais bloqueando a foto!)
+  const [selectedOverlay, setSelectedOverlay] =
+    useState<SelectedOverlayRef | null>(null);
+  const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
+
+  // Seletor de cores ancorado à borda (serve tanto para pincéis quanto para textos e post-its)
+  const [colorPickerRequest, setColorPickerRequest] = useState<{
     visible: boolean;
-    coords: { x: number; y: number } | null;
-    existingItem: AnnotationTextItem | null;
+    title: string;
+    initialColor: string;
+    allowTransparent: boolean;
+    onPick: ((color: string) => void) | null;
   }>({
     visible: false,
-    coords: null,
-    existingItem: null,
-  });
-  const [postItModalState, setPostItModalState] = useState<{
-    visible: boolean;
-    coords: { x: number; y: number } | null;
-    existingItem: AnnotationPostItItem | null;
-  }>({
-    visible: false,
-    coords: null,
-    existingItem: null,
+    title: 'Escolher cor',
+    initialColor: '#1D4ED8',
+    allowTransparent: false,
+    onPick: null,
   });
 
-  // Modais de gestão da imagem
+  const [isLayersOpen, setIsLayersOpen] = useState(false);
+
+  // Modais de gestão do arquivo de imagem (Renomear, Mover, Excluir)
   const [isActionsOpen, setIsActionsOpen] = useState(false);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
@@ -143,13 +165,17 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 
   const currentStrokeTool: StrokeTool = isBrushOrEraserTool(activeTool)
     ? activeTool
-    : lastBrushTool;
+    : activeBrushTool;
   const activeBrushSettings = brushMap[currentStrokeTool];
 
   const handleSelectTool = useCallback((tool: EditorTool) => {
     setActiveTool(tool);
+    if (isBrushOnlyTool(tool)) {
+      setActiveBrushTool(tool);
+    }
     if (isBrushOrEraserTool(tool)) {
-      setLastBrushTool(tool);
+      setSelectedOverlay(null);
+      setInlineEditingId(null);
     }
   }, []);
 
@@ -167,7 +193,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   );
 
   // ---------------------------------------------------------------------------
-  // Persistência automática (Debounce 450 ms + Flush ao sair da tela)
+  // Persistência automática (Debounce 450 ms + Flush ao desmontar)
   // ---------------------------------------------------------------------------
 
   const persistDocumentNow = useCallback(
@@ -284,7 +310,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }, [loadInitialData]);
 
   // ---------------------------------------------------------------------------
-  // Mutação de documento com suporte a Desfazer / Refazer
+  // Histórico Desfazer / Refazer + Mutações
   // ---------------------------------------------------------------------------
 
   const applyCommittedChange = useCallback(
@@ -303,7 +329,6 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   const handleCommitStroke = useCallback(
     (stroke: AnnotationStroke) => {
       setHistory((prev) => {
-        // Se o usuário desenhar em uma camada que estava oculta, torna-a visível automaticamente
         const targetLayerId = stroke.layerId ?? prev.present.activeLayerId;
         const baseState = prev.present.layers.some(
           (l) => l.id === targetLayerId && !l.visible,
@@ -327,6 +352,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   );
 
   const handleUndo = useCallback(() => {
+    setInlineEditingId(null);
     setHistory((prev) => {
       const next = undoAnnotationHistory(prev);
       if (next !== prev) {
@@ -337,6 +363,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }, [scheduleDebouncedSave]);
 
   const handleRedo = useCallback(() => {
+    setInlineEditingId(null);
     setHistory((prev) => {
       const next = redoAnnotationHistory(prev);
       if (next !== prev) {
@@ -347,7 +374,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }, [scheduleDebouncedSave]);
 
   // ---------------------------------------------------------------------------
-  // Operações de Camadas (Layers)
+  // Camadas (Layers)
   // ---------------------------------------------------------------------------
 
   const handleSelectLayer = useCallback(
@@ -427,7 +454,6 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         if (index < 0) {
           return doc;
         }
-        // Em `doc.layers`, índice 0 = fundo e último índice = topo visual
         const swapWith = direction === 'up' ? index + 1 : index - 1;
         if (swapWith < 0 || swapWith >= doc.layers.length) {
           return doc;
@@ -470,30 +496,26 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   );
 
   // ---------------------------------------------------------------------------
-  // Operações de Textos Editáveis (Título 1/2/3/Texto, Fonte, Cor, Fundo)
+  // Textos e Post-its Inline (Criação direta na foto, Redimensionamento e Ordem Z)
   // ---------------------------------------------------------------------------
 
-  const handleSaveTextDraft = useCallback(
-    (draft: TextItemDraft) => {
-      const editing = textModalState.existingItem;
-      const coords = textModalState.coords;
-
+  const handleCreateTextAt = useCallback(
+    (imageX: number, imageY: number) => {
+      const id = generateUuid();
       applyCommittedChange((doc) => {
-        if (editing) {
-          return {
-            ...doc,
-            textItems: doc.textItems.map((item) =>
-              item.id === editing.id ? { ...item, ...draft } : item,
-            ),
-          };
-        }
-
         const newItem: AnnotationTextItem = {
-          id: generateUuid(),
+          id,
           layerId: doc.activeLayerId,
-          x: Math.round((coords?.x ?? 40) * 100) / 100,
-          y: Math.round((coords?.y ?? 40) * 100) / 100,
-          ...draft,
+          x: Math.round(imageX * 100) / 100,
+          y: Math.round(imageY * 100) / 100,
+          width: 360,
+          zIndex: computeNextMaxZIndex(doc),
+          content: 'Inserir um título',
+          preset: 'title2',
+          fontFamily: 'sans',
+          fontSize: TEXT_PRESET_CONFIG.title2.defaultSize,
+          textColor: '#0F172A',
+          backgroundColor: 'transparent',
         };
         return {
           ...doc,
@@ -503,64 +525,43 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
           textItems: [...doc.textItems, newItem],
         };
       });
-    },
-    [applyCommittedChange, textModalState.coords, textModalState.existingItem],
-  );
-
-  const handleDeleteTextItem = useCallback(
-    (id: string) => {
-      applyCommittedChange((doc) => ({
-        ...doc,
-        textItems: doc.textItems.filter((item) => item.id !== id),
-      }));
+      setSelectedOverlay({ kind: 'text', id });
+      setInlineEditingId(id);
     },
     [applyCommittedChange],
   );
 
-  const handleMoveTextItem = useCallback(
-    (id: string, nextX: number, nextY: number) => {
+  const handleUpdateTextItem = useCallback(
+    (id: string, patch: Partial<Omit<AnnotationTextItem, 'id'>>) => {
       applyCommittedChange((doc) => ({
         ...doc,
         textItems: doc.textItems.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                x: Math.round(nextX * 100) / 100,
-                y: Math.round(nextY * 100) / 100,
-              }
-            : item,
+          item.id === id ? { ...item, ...patch } : item,
         ),
       }));
     },
     [applyCommittedChange],
   );
 
-  // ---------------------------------------------------------------------------
-  // Operações de Post-its / Stickers
-  // ---------------------------------------------------------------------------
-
-  const handleSavePostItDraft = useCallback(
-    (draft: PostItDraft) => {
-      const editing = postItModalState.existingItem;
-      const coords = postItModalState.coords;
-
+  const handleCreatePostItAt = useCallback(
+    (imageX: number, imageY: number) => {
+      const id = generateUuid();
       applyCommittedChange((doc) => {
-        if (editing) {
-          return {
-            ...doc,
-            postItItems: doc.postItItems.map((item) =>
-              item.id === editing.id ? { ...item, ...draft } : item,
-            ),
-          };
-        }
-
         const newItem: AnnotationPostItItem = {
-          id: generateUuid(),
+          id,
           layerId: doc.activeLayerId,
-          x: Math.round((coords?.x ?? 40) * 100) / 100,
-          y: Math.round((coords?.y ?? 40) * 100) / 100,
+          x: Math.round(imageX * 100) / 100,
+          y: Math.round(imageY * 100) / 100,
+          width: 260,
+          height: 165,
+          opacity: 0.96,
+          zIndex: computeNextMaxZIndex(doc),
+          title: 'Post-it',
+          content: '',
+          paperColor: '#FEF08A',
+          textColor: '#1E293B',
+          fontSize: 18,
           collapsed: false,
-          ...draft,
         };
         return {
           ...doc,
@@ -570,53 +571,325 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
           postItItems: [...doc.postItItems, newItem],
         };
       });
-    },
-    [
-      applyCommittedChange,
-      postItModalState.coords,
-      postItModalState.existingItem,
-    ],
-  );
-
-  const handleDeletePostItItem = useCallback(
-    (id: string) => {
-      applyCommittedChange((doc) => ({
-        ...doc,
-        postItItems: doc.postItItems.filter((item) => item.id !== id),
-      }));
+      setSelectedOverlay({ kind: 'postit', id });
+      setInlineEditingId(id);
     },
     [applyCommittedChange],
   );
 
-  const handleMovePostItItem = useCallback(
-    (id: string, nextX: number, nextY: number) => {
+  const handleUpdatePostItItem = useCallback(
+    (id: string, patch: Partial<Omit<AnnotationPostItItem, 'id'>>) => {
       applyCommittedChange((doc) => ({
         ...doc,
         postItItems: doc.postItItems.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                x: Math.round(nextX * 100) / 100,
-                y: Math.round(nextY * 100) / 100,
-              }
-            : item,
+          item.id === id ? { ...item, ...patch } : item,
         ),
       }));
     },
     [applyCommittedChange],
   );
 
-  const handleTogglePostItCollapsed = useCallback(
-    (id: string) => {
-      applyCommittedChange((doc) => ({
-        ...doc,
-        postItItems: doc.postItItems.map((item) =>
-          item.id === id ? { ...item, collapsed: !item.collapsed } : item,
-        ),
-      }));
+  const handleReorderOverlayZ = useCallback(
+    (target: SelectedOverlayRef, direction: 'forward' | 'backward') => {
+      applyCommittedChange((doc) => {
+        type ZRef = { kind: 'text' | 'postit'; id: string; z: number };
+        const combined: ZRef[] = [
+          ...doc.textItems.map((t, i) => ({
+            kind: 'text' as const,
+            id: t.id,
+            z: t.zIndex ?? i + 1,
+          })),
+          ...doc.postItItems.map((p, i) => ({
+            kind: 'postit' as const,
+            id: p.id,
+            z: p.zIndex ?? doc.textItems.length + i + 1,
+          })),
+        ].sort((a, b) => a.z - b.z);
+
+        const idx = combined.findIndex(
+          (e) => e.kind === target.kind && e.id === target.id,
+        );
+        if (idx < 0) {
+          return doc;
+        }
+        const swapIdx = direction === 'forward' ? idx + 1 : idx - 1;
+        if (swapIdx < 0 || swapIdx >= combined.length) {
+          return doc;
+        }
+        const temp = combined[idx]!;
+        combined[idx] = combined[swapIdx]!;
+        combined[swapIdx] = temp;
+
+        const zMap = new Map<string, number>();
+        combined.forEach((entry, rank) => {
+          zMap.set(`${entry.kind}:${entry.id}`, rank + 1);
+        });
+
+        return {
+          ...doc,
+          textItems: doc.textItems.map((t) => ({
+            ...t,
+            zIndex: zMap.get(`text:${t.id}`) ?? t.zIndex,
+          })),
+          postItItems: doc.postItItems.map((p) => ({
+            ...p,
+            zIndex: zMap.get(`postit:${p.id}`) ?? p.zIndex,
+          })),
+        };
+      });
     },
     [applyCommittedChange],
   );
+
+  const handleDuplicateOverlay = useCallback(
+    (target: SelectedOverlayRef) => {
+      const cloneId = generateUuid();
+      applyCommittedChange((doc) => {
+        const nextZ = computeNextMaxZIndex(doc);
+        if (target.kind === 'text') {
+          const src = doc.textItems.find((t) => t.id === target.id);
+          if (!src) {
+            return doc;
+          }
+          return {
+            ...doc,
+            textItems: [
+              ...doc.textItems,
+              {
+                ...src,
+                id: cloneId,
+                x: src.x + 28,
+                y: src.y + 28,
+                zIndex: nextZ,
+              },
+            ],
+          };
+        }
+        const src = doc.postItItems.find((p) => p.id === target.id);
+        if (!src) {
+          return doc;
+        }
+        return {
+          ...doc,
+          postItItems: [
+            ...doc.postItItems,
+            {
+              ...src,
+              id: cloneId,
+              x: src.x + 28,
+              y: src.y + 28,
+              zIndex: nextZ,
+            },
+          ],
+        };
+      });
+      setSelectedOverlay({ kind: target.kind, id: cloneId });
+      setInlineEditingId(null);
+    },
+    [applyCommittedChange],
+  );
+
+  const handleDeleteOverlay = useCallback(
+    (target: SelectedOverlayRef) => {
+      applyCommittedChange((doc) => {
+        if (target.kind === 'text') {
+          return {
+            ...doc,
+            textItems: doc.textItems.filter((t) => t.id !== target.id),
+          };
+        }
+        return {
+          ...doc,
+          postItItems: doc.postItItems.filter((p) => p.id !== target.id),
+        };
+      });
+      setSelectedOverlay((prev) =>
+        prev && prev.kind === target.kind && prev.id === target.id
+          ? null
+          : prev,
+      );
+      setInlineEditingId((prev) => (prev === target.id ? null : prev));
+    },
+    [applyCommittedChange],
+  );
+
+  // ---------------------------------------------------------------------------
+  // Item 2: Atalhos de teclado (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, Delete, Escape)
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      return;
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isTypingInField =
+        tag === 'input' ||
+        tag === 'textarea' ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (inlineEditingId) {
+          setInlineEditingId(null);
+        } else if (selectedOverlay) {
+          setSelectedOverlay(null);
+        }
+        return;
+      }
+
+      // Enquanto o usuário digita dentro de uma caixa de texto, deixa o navegador tratar Ctrl+Z/Backspace normalmente
+      if (isTypingInField) {
+        return;
+      }
+
+      const hasCmdOrCtrl = e.ctrlKey || e.metaKey;
+      const keyLower = e.key.toLowerCase();
+
+      if (hasCmdOrCtrl && !e.shiftKey && keyLower === 'z') {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+
+      if (
+        hasCmdOrCtrl &&
+        (keyLower === 'y' || (e.shiftKey && keyLower === 'z'))
+      ) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+
+      if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        selectedOverlay &&
+        !inlineEditingId
+      ) {
+        e.preventDefault();
+        handleDeleteOverlay(selectedOverlay);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [
+    handleDeleteOverlay,
+    handleRedo,
+    handleUndo,
+    inlineEditingId,
+    selectedOverlay,
+  ]);
+
+  // ---------------------------------------------------------------------------
+  // Item 7 & 8: Cabeçalho limpo e vivo SEM "Última alteração" dentro do editor!
+  // ---------------------------------------------------------------------------
+  const doc = history.present;
+  const activeLayer =
+    doc.layers.find((l) => l.id === doc.activeLayerId) ?? doc.layers[0];
+
+  useEffect(() => {
+    if (!image) {
+      return;
+    }
+    const savePillText =
+      saveStatus === 'saving'
+        ? 'Salvando...'
+        : saveStatus === 'saved'
+          ? 'Salvo'
+          : saveStatus === 'error'
+            ? 'Erro'
+            : null;
+
+    navigation.setOptions({
+      title: image.name,
+      headerRight: () => (
+        <View style={styles.headerRightRow}>
+          {savePillText ? (
+            <View
+              style={[
+                styles.saveStatusPill,
+                saveStatus === 'error' ? styles.saveStatusPillError : null,
+              ]}
+            >
+              <Ionicons
+                name={
+                  saveStatus === 'saving'
+                    ? 'sync-outline'
+                    : saveStatus === 'error'
+                      ? 'alert-circle-outline'
+                      : 'checkmark-circle-outline'
+                }
+                size={13}
+                color={saveStatus === 'error' ? '#B91C1C' : '#4F46E5'}
+              />
+              <Text
+                style={[
+                  styles.saveStatusText,
+                  saveStatus === 'error' ? styles.saveStatusTextError : null,
+                ]}
+              >
+                {savePillText}
+              </Text>
+            </View>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Gerenciar camadas"
+            onPress={() => setIsLayersOpen(true)}
+            style={({ pressed }) => [
+              styles.headerLayerPill,
+              pressed ? styles.headerPillPressed : null,
+            ]}
+          >
+            <Ionicons name="layers-outline" size={14} color="#4F46E5" />
+            <Text numberOfLines={1} style={styles.headerLayerPillText}>
+              {activeLayer?.name ?? 'Camada 1'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Configurações (Traço suave)"
+            onPress={() => router.push('/settings')}
+            style={({ pressed }) => [
+              styles.headerRoundBtn,
+              smoothStrokeEnabled ? styles.headerRoundBtnActive : null,
+              pressed ? styles.headerPillPressed : null,
+            ]}
+          >
+            <Ionicons
+              name={smoothStrokeEnabled ? 'sparkles' : 'settings-outline'}
+              size={17}
+              color={smoothStrokeEnabled ? '#4F46E5' : '#334155'}
+            />
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Opções da imagem"
+            onPress={() => setIsActionsOpen(true)}
+            style={({ pressed }) => [
+              styles.headerRoundBtn,
+              pressed ? styles.headerPillPressed : null,
+            ]}
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color="#334155" />
+          </Pressable>
+        </View>
+      ),
+    });
+  }, [
+    activeLayer?.name,
+    image,
+    navigation,
+    router,
+    saveStatus,
+    smoothStrokeEnabled,
+  ]);
 
   // ---------------------------------------------------------------------------
   // Ações de metadados da imagem (Renomear, Mover, Excluir)
@@ -675,11 +948,18 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
     }
   };
 
+  const handleWorkspaceLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setWorkspaceSize({ width, height });
+    }
+  };
+
   if (isLoading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#1D4ED8" />
-        <Text style={styles.loadingText}>Carregando anotação...</Text>
+        <ActivityIndicator size="large" color="#4F46E5" />
+        <Text style={styles.loadingText}>Abrindo estúdio de anotação...</Text>
       </View>
     );
   }
@@ -704,92 +984,26 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   }
 
   const displayUri = image.fullImageUrl ?? image.thumbnailUrl;
-  const doc = history.present;
-  const activeLayer =
-    doc.layers.find((l) => l.id === doc.activeLayerId) ?? doc.layers[0];
 
-  const saveBadgeLabel =
-    saveStatus === 'saving'
-      ? 'Salvando...'
-      : saveStatus === 'saved'
-        ? 'Salvo'
-        : saveStatus === 'error'
-          ? 'Erro ao salvar'
-          : null;
+  const selectedTextObject =
+    selectedOverlay?.kind === 'text'
+      ? (doc.textItems.find((t) => t.id === selectedOverlay.id) ?? null)
+      : null;
+
+  const selectedPostItObject =
+    selectedOverlay?.kind === 'postit'
+      ? (doc.postItItems.find((p) => p.id === selectedOverlay.id) ?? null)
+      : null;
 
   return (
-    <View style={styles.screen}>
-      {/* Barra superior clara unificada com o restante do aplicativo */}
-      <View style={styles.topMetaBar}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setIsActionsOpen(true)}
-          onLongPress={() => setIsActionsOpen(true)}
-          style={styles.metaTextWrap}
-        >
-          <Ionicons name="time-outline" size={15} color="#64748B" />
-          <Text numberOfLines={1} style={styles.metaText}>
-            {formatLastModifiedLabel(image.effectiveUpdatedAt, now)}
-            {saveBadgeLabel ? ` · ${saveBadgeLabel}` : ''}
-          </Text>
-        </Pressable>
-
-        <View style={styles.topRightActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Gerenciar camadas"
-            onPress={() => setIsLayersOpen(true)}
-            style={({ pressed }) => [
-              styles.activeLayerChip,
-              pressed ? styles.headerBtnPressed : null,
-            ]}
-          >
-            <Ionicons name="layers-outline" size={15} color="#1D4ED8" />
-            <Text numberOfLines={1} style={styles.activeLayerChipText}>
-              {activeLayer?.name ?? 'Camada 1'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Abrir Configurações (Traço suave)"
-            onPress={() => {
-              router.push('/settings');
-            }}
-            style={({ pressed }) => [
-              styles.iconHeaderButton,
-              smoothStrokeEnabled ? styles.iconHeaderButtonActive : null,
-              pressed ? styles.headerBtnPressed : null,
-            ]}
-          >
-            <Ionicons
-              name={smoothStrokeEnabled ? 'brush' : 'settings-outline'}
-              size={19}
-              color={smoothStrokeEnabled ? '#1D4ED8' : '#334155'}
-            />
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Detalhes e opções da imagem"
-            onPress={() => setIsActionsOpen(true)}
-            style={({ pressed }) => [
-              styles.optionsButton,
-              pressed ? styles.headerBtnPressed : null,
-            ]}
-          >
-            <Ionicons name="ellipsis-horizontal" size={20} color="#334155" />
-          </Pressable>
-        </View>
-      </View>
-
+    <View onLayout={handleWorkspaceLayout} style={styles.screen}>
       {errorMessage ? (
-        <View accessibilityRole="alert" style={styles.errorBox}>
+        <View accessibilityRole="alert" style={styles.errorFloatingBanner}>
           <Text style={styles.errorText}>{errorMessage}</Text>
         </View>
       ) : null}
 
-      {/* Mesa de desenho clara Skia: imagem original intacta + camadas isoladas + textos + post-its */}
+      {/* Área de estudo 100% livre com barras flutuantes nas extremidades */}
       <View style={styles.canvasArea}>
         {displayUri ? (
           <SkiaStageHost
@@ -804,38 +1018,19 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
             activeTool={activeTool}
             brushSettings={activeBrushSettings}
             smoothStrokeEnabled={smoothStrokeEnabled}
+            toolbarDockEdge={toolbarDockEdge}
+            selectedOverlay={selectedOverlay}
+            inlineEditingId={inlineEditingId}
+            onSelectOverlay={setSelectedOverlay}
+            onSetInlineEditingId={setInlineEditingId}
             onCommitStroke={handleCommitStroke}
-            onRequestAddTextAt={(imageX, imageY) => {
-              setTextModalState({
-                visible: true,
-                coords: { x: imageX, y: imageY },
-                existingItem: null,
-              });
-            }}
-            onRequestEditText={(item) => {
-              setTextModalState({
-                visible: true,
-                coords: null,
-                existingItem: item,
-              });
-            }}
-            onMoveTextItem={handleMoveTextItem}
-            onRequestAddPostItAt={(imageX, imageY) => {
-              setPostItModalState({
-                visible: true,
-                coords: { x: imageX, y: imageY },
-                existingItem: null,
-              });
-            }}
-            onRequestEditPostIt={(item) => {
-              setPostItModalState({
-                visible: true,
-                coords: null,
-                existingItem: item,
-              });
-            }}
-            onMovePostItItem={handleMovePostItItem}
-            onTogglePostItCollapsed={handleTogglePostItCollapsed}
+            onCreateTextAt={handleCreateTextAt}
+            onUpdateTextItem={handleUpdateTextItem}
+            onCreatePostItAt={handleCreatePostItAt}
+            onUpdatePostItItem={handleUpdatePostItItem}
+            onReorderOverlayZ={handleReorderOverlayZ}
+            onDuplicateOverlay={handleDuplicateOverlay}
+            onDeleteOverlay={handleDeleteOverlay}
           />
         ) : (
           <View style={styles.centered}>
@@ -844,40 +1039,118 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
             </Text>
           </View>
         )}
+
+        {/* Barra flutuante isolada de formatação de Texto / Post-it (estilo Canva, sem tampar a foto) */}
+        <OverlayInspectorBar
+          dockEdge={toolbarDockEdge}
+          selectedText={selectedTextObject}
+          selectedPostIt={selectedPostItObject}
+          onUpdateText={(patch) => {
+            if (selectedTextObject) {
+              handleUpdateTextItem(selectedTextObject.id, patch);
+            }
+          }}
+          onUpdatePostIt={(patch) => {
+            if (selectedPostItObject) {
+              handleUpdatePostItItem(selectedPostItObject.id, patch);
+            }
+          }}
+          onOpenColorPicker={({
+            title,
+            initialColor,
+            allowTransparent = false,
+            onPick,
+          }) => {
+            setColorPickerRequest({
+              visible: true,
+              title,
+              initialColor,
+              allowTransparent,
+              onPick,
+            });
+          }}
+          onBringForward={() => {
+            if (selectedOverlay) {
+              handleReorderOverlayZ(selectedOverlay, 'forward');
+            }
+          }}
+          onSendBackward={() => {
+            if (selectedOverlay) {
+              handleReorderOverlayZ(selectedOverlay, 'backward');
+            }
+          }}
+          onDelete={() => {
+            if (selectedOverlay) {
+              handleDeleteOverlay(selectedOverlay);
+            }
+          }}
+          onCloseSelection={() => {
+            setSelectedOverlay(null);
+            setInlineEditingId(null);
+          }}
+        />
+
+        {/* Dock flutuante nas 4 extremidades com botão único de pincéis e ícones reordenáveis */}
+        <DrawingToolbar
+          activeTool={activeTool}
+          activeBrushTool={activeBrushTool}
+          brushSettings={activeBrushSettings}
+          layerCount={doc.layers.length}
+          activeLayerName={activeLayer?.name ?? 'Camada 1'}
+          canUndo={history.undoStack.length > 0}
+          canRedo={history.redoStack.length > 0}
+          dockEdge={toolbarDockEdge}
+          itemOrder={toolbarItemOrder}
+          containerWidth={workspaceSize.width}
+          containerHeight={workspaceSize.height}
+          onSelectTool={handleSelectTool}
+          onUpdateBrush={handleUpdateBrush}
+          onOpenColorMatrix={() => {
+            setColorPickerRequest({
+              visible: true,
+              title: 'Cor do pincel',
+              initialColor: activeBrushSettings.color,
+              allowTransparent: false,
+              onPick: (color) => handleUpdateBrush({ color }),
+            });
+          }}
+          onOpenLayers={() => setIsLayersOpen(true)}
+          onChangeDockEdge={(edge) => {
+            void setToolbarDockEdge(edge);
+          }}
+          onReorderItems={(nextOrder) => {
+            void setToolbarItemOrder(nextOrder);
+          }}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+        />
       </View>
 
-      {/* Barra inferior de ferramentas Sketchbook */}
-      <DrawingToolbar
-        activeTool={activeTool}
-        brushSettings={activeBrushSettings}
-        layerCount={doc.layers.length}
-        activeLayerName={activeLayer?.name ?? 'Camada 1'}
-        canUndo={history.undoStack.length > 0}
-        canRedo={history.redoStack.length > 0}
-        onSelectTool={handleSelectTool}
-        onUpdateBrush={handleUpdateBrush}
-        onOpenColorMatrix={() => setIsColorMatrixOpen(true)}
-        onOpenLayers={() => setIsLayersOpen(true)}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-      />
-
-      {/* Modal de Matriz e Escala de Cores do Pincel */}
+      {/* Seletor de Matriz HSV ancorado à extremidade (sem escurecer o centro da imagem) */}
       <ColorMatrixPickerModal
-        visible={isColorMatrixOpen}
-        title="Cor do pincel"
-        initialColor={activeBrushSettings.color}
-        onClose={() => setIsColorMatrixOpen(false)}
+        visible={colorPickerRequest.visible}
+        title={colorPickerRequest.title}
+        initialColor={colorPickerRequest.initialColor}
+        allowTransparent={colorPickerRequest.allowTransparent}
+        dockEdge={toolbarDockEdge}
+        onClose={() =>
+          setColorPickerRequest((prev) => ({
+            ...prev,
+            visible: false,
+            onPick: null,
+          }))
+        }
         onSelectColor={(color) => {
-          handleUpdateBrush({ color });
+          colorPickerRequest.onPick?.(color);
         }}
       />
 
-      {/* Modal de Camadas (Layers) com Opacidade Individual */}
+      {/* Painel de Camadas ancorado à extremidade */}
       <LayersPanelModal
         visible={isLayersOpen}
         layers={doc.layers}
         activeLayerId={doc.activeLayerId}
+        dockEdge={toolbarDockEdge}
         onClose={() => setIsLayersOpen(false)}
         onSelectLayer={handleSelectLayer}
         onAddLayer={handleAddLayer}
@@ -888,39 +1161,10 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
         onDeleteLayer={handleDeleteLayer}
       />
 
-      {/* Modal de Texto Editável (Título 1/2/3/Texto, Fonte, Tamanho, Cor e Fundo) */}
-      <TextItemEditorModal
-        visible={textModalState.visible}
-        existingItem={textModalState.existingItem}
-        onClose={() =>
-          setTextModalState({
-            visible: false,
-            coords: null,
-            existingItem: null,
-          })
-        }
-        onSave={handleSaveTextDraft}
-        onDelete={handleDeleteTextItem}
-      />
-
-      {/* Modal de Post-it / Sticker Editável */}
-      <PostItEditorModal
-        visible={postItModalState.visible}
-        existingItem={postItModalState.existingItem}
-        onClose={() =>
-          setPostItModalState({
-            visible: false,
-            coords: null,
-            existingItem: null,
-          })
-        }
-        onSave={handleSavePostItDraft}
-        onDelete={handleDeletePostItItem}
-      />
-
-      {/* Modais de Gestão da Imagem */}
+      {/* Modais de Gestão do Arquivo de Imagem */}
       <ImageActionsModal
         image={isActionsOpen ? image : null}
+        hideTimestamps
         onClose={() => setIsActionsOpen(false)}
         onRename={() => setIsRenameOpen(true)}
         onMove={(target) => {
@@ -977,7 +1221,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#EEF2F7',
   },
   centered: {
     flex: 1,
@@ -989,98 +1233,93 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 15,
-    color: '#475569',
+    color: '#64748B',
+    fontWeight: '500',
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: '700',
     color: '#0F172A',
   },
-  topMetaBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    gap: 10,
-  },
-  metaTextWrap: {
-    flex: 1,
-    minHeight: 42,
+  headerRightRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    marginRight: 4,
   },
-  metaText: {
-    fontSize: 13,
-    color: '#475569',
-    fontWeight: '500',
-  },
-  topRightActions: {
+  saveStatusPill: {
+    height: 30,
+    paddingHorizontal: 9,
+    borderRadius: 999,
+    backgroundColor: '#EEF2FF',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
-  activeLayerChip: {
-    maxWidth: 130,
-    minHeight: 40,
+  saveStatusPillError: {
+    backgroundColor: '#FEF2F2',
+  },
+  saveStatusText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4F46E5',
+  },
+  saveStatusTextError: {
+    color: '#B91C1C',
+  },
+  headerLayerPill: {
+    maxWidth: 124,
+    height: 32,
     paddingHorizontal: 10,
-    borderRadius: 11,
-    backgroundColor: '#EFF6FF',
+    borderRadius: 999,
+    backgroundColor: '#F5F3FF',
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: '#DDD6FE',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  activeLayerChipText: {
+  headerLayerPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: '#4F46E5',
   },
-  iconHeaderButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
-    backgroundColor: '#F1F5F9',
+  headerRoundBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconHeaderButtonActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
+  headerRoundBtnActive: {
+    backgroundColor: '#EEF2FF',
+    borderColor: '#C7D2FE',
   },
-  optionsButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
-    backgroundColor: '#F1F5F9',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerPillPressed: {
+    opacity: 0.78,
   },
-  headerBtnPressed: {
-    backgroundColor: '#E2E8F0',
-  },
-  errorBox: {
-    margin: 12,
+  errorFloatingBanner: {
+    position: 'absolute',
+    top: 12,
+    left: 16,
+    right: 16,
+    zIndex: 90,
     backgroundColor: '#FEF2F2',
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#FECACA',
     padding: 12,
   },
   errorText: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#B91C1C',
+    fontWeight: '600',
   },
   canvasArea: {
     flex: 1,
+    position: 'relative',
   },
 });

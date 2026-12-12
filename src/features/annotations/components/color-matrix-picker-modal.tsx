@@ -15,7 +15,10 @@ import {
   hsvToHex,
   normalizeHexColor,
 } from '@/features/annotations/color-utils';
-import { QUICK_COLOR_SWATCHES } from '@/features/annotations/types';
+import {
+  QUICK_COLOR_SWATCHES,
+  type ToolbarDockEdge,
+} from '@/features/annotations/types';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 
 export interface ColorMatrixPickerModalProps {
@@ -23,6 +26,7 @@ export interface ColorMatrixPickerModalProps {
   title?: string;
   initialColor: string;
   allowTransparent?: boolean;
+  dockEdge?: ToolbarDockEdge;
   onClose: () => void;
   onSelectColor: (color: string) => void;
 }
@@ -42,6 +46,7 @@ export function ColorMatrixPickerModal({
   title = 'Escolher cor',
   initialColor,
   allowTransparent = false,
+  dockEdge = 'bottom',
   onClose,
   onSelectColor,
 }: ColorMatrixPickerModalProps) {
@@ -176,7 +181,18 @@ export function ColorMatrixPickerModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <View
+        style={[
+          styles.backdrop,
+          dockEdge === 'left'
+            ? styles.anchorLeft
+            : dockEdge === 'right'
+              ? styles.anchorRight
+              : dockEdge === 'top'
+                ? styles.anchorTop
+                : styles.anchorBottom,
+        ]}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheet}>
           <Text style={styles.title}>{title}</Text>
@@ -355,29 +371,52 @@ export function ColorMatrixPickerModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+    backgroundColor: 'rgba(15, 23, 42, 0.08)',
+    padding: 16,
+  },
+  anchorBottom: {
     alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 80,
+  },
+  anchorTop: {
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: 80,
+  },
+  anchorLeft: {
+    alignItems: 'flex-start',
     justifyContent: 'center',
-    padding: 18,
+    paddingLeft: 80,
+  },
+  anchorRight: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingRight: 80,
   },
   sheet: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 340,
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    gap: 14,
+    borderRadius: 22,
+    padding: 16,
+    gap: 11,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    shadowColor: '#1E1B4B',
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 12,
   },
   title: {
-    fontSize: 19,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
   },
   matrixBox: {
     width: '100%',
-    height: 186,
+    height: 152,
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 1,
