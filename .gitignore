@@ -1,8 +1,9 @@
 # Dependências
 node_modules/
 
-# Expo
+# Expo e Vercel
 .expo/
+.vercel/
 dist/
 web-build/
 expo-env.d.ts
