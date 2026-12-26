@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/features/auth/auth-context';
 import { PreferencesProvider } from '@/features/settings/preferences-context';
+import { SyncProvider } from '@/features/sync/sync-context';
 
 export default function RootLayout() {
   return (
@@ -13,8 +14,10 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <AuthProvider>
           <PreferencesProvider>
-            <StatusBar style="auto" />
-            <Slot />
+            <SyncProvider>
+              <StatusBar style="auto" />
+              <Slot />
+            </SyncProvider>
           </PreferencesProvider>
         </AuthProvider>
       </SafeAreaProvider>

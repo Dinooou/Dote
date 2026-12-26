@@ -20,6 +20,7 @@ import {
   TEXT_PRESET_CONFIG,
   type ToolbarDockEdge,
 } from '@/features/annotations/types';
+import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { NumericSliderRow } from '@/shared/ui/numeric-slider-row';
 
 export interface OverlayInspectorBarProps {
@@ -444,14 +445,13 @@ export function OverlayInspectorBar({
             <Ionicons name="arrow-down-outline" size={16} color="#334155" />
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Excluir item selecionado"
-            onPress={onDelete}
+          <HoldToDeleteButton
+            variant="icon"
+            iconSize={16}
+            accessibilityLabel="Segure por 2 segundos para excluir item selecionado"
+            onConfirmDelete={onDelete}
             style={styles.roundActionBtn}
-          >
-            <Ionicons name="trash-outline" size={16} color="#E11D48" />
-          </Pressable>
+          />
 
           <Pressable
             accessibilityRole="button"

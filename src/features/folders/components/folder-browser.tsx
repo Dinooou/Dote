@@ -44,6 +44,8 @@ import type {
   ImageListItem,
 } from '@/features/images/types';
 import { SettingsPopover } from '@/features/settings/components/settings-popover';
+import { SyncStatusBadge } from '@/features/sync/components/sync-status-badge';
+import { useSync } from '@/features/sync/sync-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { UndoSnackbar } from '@/shared/ui/undo-snackbar';
 import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
@@ -62,6 +64,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
   const navigation = useNavigation();
   const { width: windowWidth } = useWindowDimensions();
   const { user, displayName, signOut } = useAuth();
+  const { subscribeToRemoteUpdates } = useSync();
   const now = useNowTicker(30_000);
 
   const foldersRepository = useMemo(() => getFoldersRepository(), []);
@@ -242,6 +245,13 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
       void loadData(hasData ? 'silent' : 'initial');
     }, [images.length, loadData, subfolders.length]),
   );
+
+  // Ao receber novidades do PULL remoto em segundo plano, recarrega silenciosamente a tela
+  useEffect(() => {
+    return subscribeToRemoteUpdates(() => {
+      void loadData('silent');
+    });
+  }, [loadData, subscribeToRemoteUpdates]);
 
   // ---------------------------------------------------------------------------
   // Importação de Imagens (Galeria / Seletor Web e Câmera — RF03 e RNF03)
@@ -633,6 +643,8 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
               </Text>
             </View>
             <View style={styles.topUserActions}>
+              <SyncStatusBadge />
+
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Abrir Configurações"
@@ -725,21 +737,25 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
             </ScrollView>
 
             {currentFolder ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityHint="Toque longo ou toque para ver a data e hora exatas desta pasta"
-                onPress={() => setFolderActionsTarget(currentFolder)}
-                onLongPress={() => setFolderActionsTarget(currentFolder)}
-                style={styles.currentFolderStatusRow}
-              >
-                <Ionicons name="time-outline" size={15} color="#64748B" />
-                <Text style={styles.currentFolderStatusText}>
-                  {formatLastModifiedLabel(
-                    currentFolder.effectiveUpdatedAt,
-                    now,
-                  )}
-                </Text>
-              </Pressable>
+              <View style={styles.subfolderMetaRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityHint="Toque longo ou toque para ver a data e hora exatas desta pasta"
+                  onPress={() => setFolderActionsTarget(currentFolder)}
+                  onLongPress={() => setFolderActionsTarget(currentFolder)}
+                  style={styles.currentFolderStatusRow}
+                >
+                  <Ionicons name="time-outline" size={15} color="#64748B" />
+                  <Text style={styles.currentFolderStatusText}>
+                    {formatLastModifiedLabel(
+                      currentFolder.effectiveUpdatedAt,
+                      now,
+                    )}
+                  </Text>
+                </Pressable>
+
+                <SyncStatusBadge />
+              </View>
             ) : null}
           </View>
         )}
@@ -1223,10 +1239,15 @@ const styles = StyleSheet.create({
     minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 6,
     paddingVertical: 2,
     paddingHorizontal: 4,
+  },
+  subfolderMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   currentFolderStatusText: {
     fontSize: 12,

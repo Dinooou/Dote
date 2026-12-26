@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { FolderListItem } from '@/features/folders/types';
+import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { formatExactDateTime } from '@/shared/utils/relative-time';
 
 export interface FolderActionsModalProps {
@@ -105,20 +106,13 @@ export function FolderActionsModal({
               <Text style={styles.actionText}>Mover para outro local</Text>
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
+            <HoldToDeleteButton
+              label="Excluir pasta"
+              onConfirmDelete={() => {
                 onClose();
                 onDelete(folder);
               }}
-              style={({ pressed }) => [
-                styles.actionRow,
-                pressed ? styles.actionDangerPressed : null,
-              ]}
-            >
-              <Ionicons name="trash-outline" size={22} color="#DC2626" />
-              <Text style={styles.actionDangerText}>Excluir pasta</Text>
-            </Pressable>
+            />
           </View>
 
           <Pressable

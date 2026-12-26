@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import type { AnnotationLayer } from '@/core/supabase/database.types';
 import type { ToolbarDockEdge } from '@/features/annotations/types';
+import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { NumericSliderRow } from '@/shared/ui/numeric-slider-row';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 
@@ -228,19 +229,14 @@ export function LayersPanelModal({
                       />
                     </Pressable>
 
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Excluir camada"
+                    <HoldToDeleteButton
+                      variant="icon"
+                      iconSize={17}
                       disabled={layers.length <= 1}
-                      onPress={() => onDeleteLayer(item.id)}
+                      accessibilityLabel="Segure por 2 segundos para excluir camada"
+                      onConfirmDelete={() => onDeleteLayer(item.id)}
                       style={styles.smallActionBtn}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={17}
-                        color={layers.length <= 1 ? '#CBD5E1' : '#DC2626'}
-                      />
-                    </Pressable>
+                    />
                   </View>
                 </View>
               );
