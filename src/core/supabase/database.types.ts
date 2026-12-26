@@ -9,7 +9,16 @@
  * estrutural com `Record<string, unknown>` (`GenericTable` / `GenericSchema`).
  */
 
-export type StrokeTool = 'pen' | 'highlighter';
+export type StrokeTool =
+  | 'pen'
+  | 'pencil'
+  | 'brush'
+  | 'highlighter'
+  | 'eraser';
+
+export type TextHeadingPreset = 'title1' | 'title2' | 'title3' | 'body';
+
+export type AnnotationFontFamily = 'sans' | 'serif' | 'mono' | 'handwriting';
 
 /**
  * Tupla [x, y, pressure] onde:
@@ -18,32 +27,139 @@ export type StrokeTool = 'pen' | 'highlighter';
  */
 export type StrokePointTuple = readonly [x: number, y: number, pressure: number];
 
+export type AnnotationLayer = {
+  id: string;
+  name: string;
+  visible: boolean;
+  /** Opacidade da camada entre 0 e 1 */
+  opacity: number;
+};
+
 export type AnnotationStroke = {
   id: string;
+  /** ID da camada à qual o traço pertence (opcional em registros legados, normalizado ao carregar) */
+  layerId?: string;
   tool: StrokeTool;
   color: string;
+  /** Espessura em pixels da imagem base */
   width: number;
+  /** Opacidade individual do traço entre 0.05 e 1 */
+  opacity?: number;
+  /** Dureza da borda do pincel entre 0 (macio/esfumado) e 1 (borda nítida) */
+  hardness?: number;
   points: StrokePointTuple[];
+};
+
+export type AnnotationTextItem = {
+  id: string;
+  layerId: string;
+  /** Posição X em pixels da imagem base */
+  x: number;
+  /** Posição Y em pixels da imagem base */
+  y: number;
+  /** Largura da caixa de texto em pixels da imagem base (permite redimensionar pelas bordas) */
+  width?: number;
+  /** Altura mínima da caixa de texto em pixels da imagem base */
+  height?: number;
+  /** Ordem de empilhamento visual entre textos e post-its (maior fica na frente) */
+  zIndex?: number;
+  content: string;
+  preset: TextHeadingPreset;
+  fontFamily: AnnotationFontFamily;
+  /** Tamanho da fonte em pixels da imagem base */
+  fontSize: number;
+  textColor: string;
+  /** `#RRGGBB` ou `'transparent'` */
+  backgroundColor: string;
+};
+
+export type AnnotationPostItItem = {
+  id: string;
+  layerId: string;
+  /** Posição X em pixels da imagem base */
+  x: number;
+  /** Posição Y em pixels da imagem base */
+  y: number;
+  /** Largura do cartão Post-it em pixels da imagem base */
+  width: number;
+  /** Altura mínima do cartão Post-it em pixels da imagem base */
+  height?: number;
+  /** Opacidade individual do Post-it entre 0.1 e 1.0 */
+  opacity?: number;
+  /** Ordem de empilhamento visual entre textos e post-its (maior fica na frente) */
+  zIndex?: number;
+  title: string;
+  content: string;
+  paperColor: string;
+  textColor: string;
+  fontSize: number;
+  collapsed?: boolean;
 };
 
 export type AnnotationsStrokesPayloadV1 = {
   version: 1;
+  layers?: AnnotationLayer[];
+  activeLayerId?: string;
   strokes: AnnotationStroke[];
+  textItems?: AnnotationTextItem[];
+  postItItems?: AnnotationPostItItem[];
 };
+
+export const DEFAULT_LAYER_ID = 'layer-default-1';
+
+export function createDefaultLayer(): AnnotationLayer {
+  return {
+    id: DEFAULT_LAYER_ID,
+    name: 'Camada 1',
+    visible: true,
+    opacity: 1,
+  };
+}
 
 /**
  * Cria um documento vazio válido para `annotations.strokes` (versão 1).
  */
 export function createEmptyStrokesPayload(): AnnotationsStrokesPayloadV1 {
+  const defaultLayer = createDefaultLayer();
   return {
     version: 1,
+    layers: [defaultLayer],
+    activeLayerId: defaultLayer.id,
     strokes: [],
+    textItems: [],
+    postItItems: [],
   };
+}
+
+const VALID_STROKE_TOOLS = new Set<string>([
+  'pen',
+  'pencil',
+  'brush',
+  'highlighter',
+  'eraser',
+]);
+
+const VALID_TEXT_PRESETS = new Set<string>([
+  'title1',
+  'title2',
+  'title3',
+  'body',
+]);
+
+const VALID_FONT_FAMILIES = new Set<string>([
+  'sans',
+  'serif',
+  'mono',
+  'handwriting',
+]);
+
+function isFiniteInRange(val: unknown, min: number, max: number): boolean {
+  return typeof val === 'number' && Number.isFinite(val) && val >= min && val <= max;
 }
 
 /**
  * Valida em tempo de execução se um valor desconhecido respeita o contrato
- * estrutural da versão 1 exigido pela constraint `annotations_strokes_envelope_check`.
+ * estrutural da versão 1 compatível com a constraint `annotations_strokes_envelope_check`.
  */
 export function isValidStrokesPayloadV1(
   value: unknown,
@@ -57,7 +173,30 @@ export function isValidStrokesPayloadV1(
     return false;
   }
 
-  return candidate.strokes.every((stroke) => {
+  if (candidate.layers !== undefined) {
+    if (!Array.isArray(candidate.layers)) {
+      return false;
+    }
+    const layersOk = candidate.layers.every((layer) => {
+      if (typeof layer !== 'object' || layer === null || Array.isArray(layer)) {
+        return false;
+      }
+      const l = layer as Record<string, unknown>;
+      return (
+        typeof l.id === 'string' &&
+        l.id.trim().length > 0 &&
+        typeof l.name === 'string' &&
+        l.name.trim().length > 0 &&
+        typeof l.visible === 'boolean' &&
+        isFiniteInRange(l.opacity, 0, 1)
+      );
+    });
+    if (!layersOk) {
+      return false;
+    }
+  }
+
+  const strokesOk = candidate.strokes.every((stroke) => {
     if (typeof stroke !== 'object' || stroke === null || Array.isArray(stroke)) {
       return false;
     }
@@ -65,7 +204,8 @@ export function isValidStrokesPayloadV1(
     if (
       typeof s.id !== 'string' ||
       s.id.trim().length === 0 ||
-      (s.tool !== 'pen' && s.tool !== 'highlighter') ||
+      typeof s.tool !== 'string' ||
+      !VALID_STROKE_TOOLS.has(s.tool) ||
       typeof s.color !== 'string' ||
       s.color.trim().length === 0 ||
       typeof s.width !== 'number' ||
@@ -73,6 +213,13 @@ export function isValidStrokesPayloadV1(
       s.width <= 0 ||
       !Array.isArray(s.points)
     ) {
+      return false;
+    }
+
+    if (s.opacity !== undefined && !isFiniteInRange(s.opacity, 0.01, 1)) {
+      return false;
+    }
+    if (s.hardness !== undefined && !isFiniteInRange(s.hardness, 0, 1)) {
       return false;
     }
 
@@ -84,12 +231,95 @@ export function isValidStrokesPayloadV1(
         Number.isFinite(pt[0]) &&
         typeof pt[1] === 'number' &&
         Number.isFinite(pt[1]) &&
-        typeof pt[2] === 'number' &&
-        Number.isFinite(pt[2]) &&
-        pt[2] >= 0 &&
-        pt[2] <= 1,
+        isFiniteInRange(pt[2], 0, 1),
     );
   });
+
+  if (!strokesOk) {
+    return false;
+  }
+
+  if (candidate.textItems !== undefined) {
+    if (!Array.isArray(candidate.textItems)) {
+      return false;
+    }
+    const textsOk = candidate.textItems.every((item) => {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        return false;
+      }
+      const t = item as Record<string, unknown>;
+      if (t.width !== undefined && !isFiniteInRange(t.width, 40, 4000)) {
+        return false;
+      }
+      if (t.height !== undefined && !isFiniteInRange(t.height, 20, 4000)) {
+        return false;
+      }
+      if (t.zIndex !== undefined && !isFiniteInRange(t.zIndex, -10000, 100000)) {
+        return false;
+      }
+      return (
+        typeof t.id === 'string' &&
+        t.id.trim().length > 0 &&
+        typeof t.layerId === 'string' &&
+        typeof t.x === 'number' &&
+        Number.isFinite(t.x) &&
+        typeof t.y === 'number' &&
+        Number.isFinite(t.y) &&
+        typeof t.content === 'string' &&
+        typeof t.preset === 'string' &&
+        VALID_TEXT_PRESETS.has(t.preset) &&
+        typeof t.fontFamily === 'string' &&
+        VALID_FONT_FAMILIES.has(t.fontFamily) &&
+        isFiniteInRange(t.fontSize, 6, 400) &&
+        typeof t.textColor === 'string' &&
+        typeof t.backgroundColor === 'string'
+      );
+    });
+    if (!textsOk) {
+      return false;
+    }
+  }
+
+  if (candidate.postItItems !== undefined) {
+    if (!Array.isArray(candidate.postItItems)) {
+      return false;
+    }
+    const postItsOk = candidate.postItItems.every((item) => {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        return false;
+      }
+      const p = item as Record<string, unknown>;
+      if (p.height !== undefined && !isFiniteInRange(p.height, 40, 4000)) {
+        return false;
+      }
+      if (p.opacity !== undefined && !isFiniteInRange(p.opacity, 0.05, 1)) {
+        return false;
+      }
+      if (p.zIndex !== undefined && !isFiniteInRange(p.zIndex, -10000, 100000)) {
+        return false;
+      }
+      return (
+        typeof p.id === 'string' &&
+        p.id.trim().length > 0 &&
+        typeof p.layerId === 'string' &&
+        typeof p.x === 'number' &&
+        Number.isFinite(p.x) &&
+        typeof p.y === 'number' &&
+        Number.isFinite(p.y) &&
+        isFiniteInRange(p.width, 60, 4000) &&
+        typeof p.title === 'string' &&
+        typeof p.content === 'string' &&
+        typeof p.paperColor === 'string' &&
+        typeof p.textColor === 'string' &&
+        isFiniteInRange(p.fontSize, 8, 200)
+      );
+    });
+    if (!postItsOk) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 // ---------------------------------------------------------------------------

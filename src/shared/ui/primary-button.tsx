@@ -64,23 +64,28 @@ export function PrimaryButton({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 52,
-    borderRadius: 12,
+    minHeight: 50,
+    borderRadius: 15,
     paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
   },
   primary: {
-    backgroundColor: '#1D4ED8',
+    backgroundColor: '#4F46E5',
+    shadowColor: '#4F46E5',
+    shadowOpacity: 0.24,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
   },
   secondary: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#E2E8F0',
   },
   danger: {
-    backgroundColor: '#DC2626',
+    backgroundColor: '#E11D48',
   },
   pressed: {
     opacity: 0.88,

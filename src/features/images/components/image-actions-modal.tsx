@@ -7,6 +7,7 @@ import { formatExactDateTime } from '@/shared/utils/relative-time';
 
 export interface ImageActionsModalProps {
   image: ImageListItem | null;
+  hideTimestamps?: boolean;
   onClose: () => void;
   onRename: (image: ImageListItem) => void;
   onMove: (image: ImageListItem) => void;
@@ -20,6 +21,7 @@ export interface ImageActionsModalProps {
  */
 export function ImageActionsModal({
   image,
+  hideTimestamps = false,
   onClose,
   onRename,
   onMove,
@@ -54,22 +56,24 @@ export function ImageActionsModal({
             </View>
           </View>
 
-          <View style={styles.timestampsBox}>
-            <View style={styles.timestampRow}>
-              <Text style={styles.timestampLabel}>
-                Última alteração (imagem ou desenho):
-              </Text>
-              <Text style={styles.timestampValue}>
-                {formatExactDateTime(image.effectiveUpdatedAt)}
-              </Text>
+          {!hideTimestamps ? (
+            <View style={styles.timestampsBox}>
+              <View style={styles.timestampRow}>
+                <Text style={styles.timestampLabel}>
+                  Última alteração (imagem ou desenho):
+                </Text>
+                <Text style={styles.timestampValue}>
+                  {formatExactDateTime(image.effectiveUpdatedAt)}
+                </Text>
+              </View>
+              <View style={styles.timestampRow}>
+                <Text style={styles.timestampLabel}>Importada em:</Text>
+                <Text style={styles.timestampValue}>
+                  {formatExactDateTime(image.createdAt)}
+                </Text>
+              </View>
             </View>
-            <View style={styles.timestampRow}>
-              <Text style={styles.timestampLabel}>Importada em:</Text>
-              <Text style={styles.timestampValue}>
-                {formatExactDateTime(image.createdAt)}
-              </Text>
-            </View>
-          </View>
+          ) : null}
 
           <View style={styles.actionList}>
             <Pressable
