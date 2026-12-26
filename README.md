@@ -69,8 +69,22 @@ npm start
 Atalhos úteis durante o desenvolvimento:
 - `npm run android` — abre no dispositivo/emulador Android conectado
 - `npm run web` — abre a versão Web no navegador
+- `npm run build:web` — gera o pacote estático de produção Web em `dist/` (incluindo `canvaskit.wasm`)
 - `npm run typecheck` — valida a tipagem estrita do TypeScript (`tsc --noEmit`)
 - `npm test` — executa a suíte de testes unitários com Jest
+
+---
+
+## Como Publicar a Versão Web na Vercel
+
+O repositório já inclui o arquivo declarativo [`vercel.json`](./vercel.json) pré-configurado com `buildCommand: "npm run build:web"`, `outputDirectory: "dist"`, MIME type `application/wasm` + cache imutável para o motor gráfico Skia (`canvaskit.wasm`), cabeçalhos de segurança e *rewrite* SPA para rotas dinâmicas (`/folder/[folderId]`, `/image/[imageId]`).
+
+1. Acesse [vercel.com/new](https://vercel.com/new) com sua conta GitHub (plano gratuito *Hobby*) e importe o repositório **`Dinooou/Dote`**.
+2. Em **Environment Variables**, adicione as duas variáveis públicas do seu projeto Supabase (para os ambientes *Production* e *Preview*):
+   - `EXPO_PUBLIC_SUPABASE_URL`
+   - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+   *(Nunca adicione a chave `service_role` na Vercel).*
+3. Clique em **Deploy**: a Vercel detectará automaticamente o `vercel.json`, executará `npm run build:web` e publicará o site com HTTPS automático (e URLs de *Preview* automáticas a cada novo Pull Request).
 
 ---
 
@@ -114,7 +128,7 @@ Toda a documentação técnica vive na pasta [`docs/`](./docs/):
 | **Fase 4** | Importação de imagens (compressão, miniatura, upload) e grade | Concluída |
 | **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Concluída |
 | **Fase 6** | Modo offline completo e sincronização bidirecional | Concluída |
-| **Fase 7** | Versão Web (CanvasKit WASM) e deploy na Vercel | Pendente |
+| **Fase 7** | Versão Web (CanvasKit WASM) e deploy na Vercel | Concluída |
 | **Fase 8** | Geração do APK Android via EAS Build | Pendente |
 | **Fase 9** | Recuperação de senha e exclusão de conta + dados | Pendente |
 
