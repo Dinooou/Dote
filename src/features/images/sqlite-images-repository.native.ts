@@ -3,7 +3,11 @@ import {
   enqueueLocalSyncMutation,
   getLocalDatabase,
 } from '@/core/db/sqlite.native';
-import { buildImageStoragePaths } from '@/core/supabase/storage-paths';
+import { getSupabaseClient } from '@/core/supabase/client';
+import {
+  buildImageStoragePaths,
+  IMAGES_BUCKET_ID,
+} from '@/core/supabase/storage-paths';
 import type { FolderRecord } from '@/features/folders/types';
 import {
   buildImageMoveFolderOptions,
@@ -48,12 +52,20 @@ interface SqliteFolderSimpleRow {
   deleted_at: string | null;
 }
 
-function getOwnerImagesDirUri(ownerId: string): string {
+export function getOwnerImagesDirUri(ownerId: string): string {
   const baseDir = FileSystem.documentDirectory;
   if (!baseDir) {
     throw new Error('Diretório local de documentos indisponível no aparelho.');
   }
   return `${baseDir}dote-images/${ownerId}/`;
+}
+
+function extractExtensionFromPath(storagePath: string): string {
+  const dotIdx = storagePath.lastIndexOf('.');
+  if (dotIdx < 0 || dotIdx === storagePath.length - 1) {
+    return 'jpg';
+  }
+  return storagePath.slice(dotIdx + 1).toLowerCase();
 }
 
 function mapRowToImageListItem(row: SqliteImageWithAnnRow): ImageListItem {
@@ -153,7 +165,47 @@ export class SqliteImagesRepository implements ImagesRepository {
       [params.imageId, params.ownerId],
     );
 
-    return row ? mapRowToImageListItem(row) : null;
+    if (!row) {
+      return null;
+    }
+
+    // Se a imagem veio da Web via PULL e ainda não tem o arquivo de alta resolução (~2000 px)
+    // no cache local do celular, tenta baixá-lo sob demanda e gravá-lo definitivamente em disco.
+    if (!row.local_uri) {
+      try {
+        const supabase = getSupabaseClient();
+        const { data: signedData } = await supabase.storage
+          .from(IMAGES_BUCKET_ID)
+          .createSignedUrl(row.storage_path, 120);
+
+        if (signedData?.signedUrl) {
+          const ownerDir = getOwnerImagesDirUri(params.ownerId);
+          await FileSystem.makeDirectoryAsync(ownerDir, {
+            intermediates: true,
+          });
+          const ext = extractExtensionFromPath(row.storage_path);
+          const targetLocalUri = `${ownerDir}${row.id}.${ext}`;
+          const dl = await FileSystem.downloadAsync(
+            signedData.signedUrl,
+            targetLocalUri,
+          );
+          if (dl.status >= 200 && dl.status < 300) {
+            await db.runAsync(
+              `UPDATE images
+                  SET local_uri = ?, storage_uploaded = 1
+                WHERE id = ? AND owner_id = ?`,
+              [targetLocalUri, row.id, params.ownerId],
+            );
+            row.local_uri = targetLocalUri;
+          }
+        }
+      } catch {
+        // Se estiver offline antes do primeiro download em alta resolução,
+        // `mapRowToImageListItem` continua funcionando usando `local_thumb_uri` em cache!
+      }
+    }
+
+    return mapRowToImageListItem(row);
   }
 
   async listTargetFoldersForMove(params: {
