@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 
 export type ResizeHandleDirection =
   | 'nw'
@@ -476,14 +477,13 @@ export function ResizableOverlayBox({
             <Ionicons name="copy-outline" size={15} color="#334155" />
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Excluir item"
-            onPress={onDelete}
+          <HoldToDeleteButton
+            variant="icon"
+            iconSize={15}
+            accessibilityLabel="Segure por 2 segundos para excluir item"
+            onConfirmDelete={onDelete}
             style={styles.quickIconBtn}
-          >
-            <Ionicons name="trash-outline" size={15} color="#E11D48" />
-          </Pressable>
+          />
         </View>
       ) : null}
 

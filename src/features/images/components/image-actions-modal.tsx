@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatFileSize } from '@/features/images/image-domain';
 import type { ImageListItem } from '@/features/images/types';
+import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { formatExactDateTime } from '@/shared/utils/relative-time';
 
 export interface ImageActionsModalProps {
@@ -110,20 +111,13 @@ export function ImageActionsModal({
               <Text style={styles.actionText}>Mover para outra pasta</Text>
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
+            <HoldToDeleteButton
+              label="Excluir imagem"
+              onConfirmDelete={() => {
                 onClose();
                 onDelete(image);
               }}
-              style={({ pressed }) => [
-                styles.actionRow,
-                pressed ? styles.actionDangerPressed : null,
-              ]}
-            >
-              <Ionicons name="trash-outline" size={22} color="#DC2626" />
-              <Text style={styles.actionDangerText}>Excluir imagem</Text>
-            </Pressable>
+            />
           </View>
 
           <Pressable

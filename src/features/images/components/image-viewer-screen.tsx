@@ -64,6 +64,8 @@ import type {
 } from '@/features/images/types';
 import { SettingsPopover } from '@/features/settings/components/settings-popover';
 import { usePreferences } from '@/features/settings/preferences-context';
+import { SyncStatusBadge } from '@/features/sync/components/sync-status-badge';
+import { useSync } from '@/features/sync/sync-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { generateUuid } from '@/shared/utils/uuid';
 
@@ -92,6 +94,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   const router = useRouter();
   const navigation = useNavigation();
   const { user } = useAuth();
+  const { subscribeToRemoteUpdates } = useSync();
   const {
     smoothStrokeEnabled,
     toolbarDockEdge,
@@ -310,6 +313,15 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   useEffect(() => {
     void loadInitialData();
   }, [loadInitialData]);
+
+  // Se o PULL em segundo plano trouxer atualização remota e não houver traço local pendente de debounce, atualiza
+  useEffect(() => {
+    return subscribeToRemoteUpdates(() => {
+      if (!dirtyDocRef.current) {
+        void loadInitialData();
+      }
+    });
+  }, [loadInitialData, subscribeToRemoteUpdates]);
 
   // ---------------------------------------------------------------------------
   // Histórico Desfazer / Refazer + Mutações
@@ -809,6 +821,8 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
       title: image.name,
       headerRight: () => (
         <View style={styles.headerRightRow}>
+          <SyncStatusBadge compact />
+
           {savePillText ? (
             <View
               style={[

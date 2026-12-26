@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { notifyLocalMutation } from '@/core/db/mutation-events';
 
 const DATABASE_NAME = 'dote_offline_v1.db';
 
@@ -34,6 +35,7 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       thumb_path TEXT NOT NULL,
       local_uri TEXT NULL,
       local_thumb_uri TEXT NULL,
+      storage_uploaded INTEGER NOT NULL DEFAULT 0,
       width INTEGER NOT NULL,
       height INTEGER NOT NULL,
       size_bytes INTEGER NOT NULL,
@@ -83,6 +85,19 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       PRIMARY KEY (owner_id, meta_key)
     );
   `);
+
+  // Migração local idempotente para aparelhos que criaram o banco antes da Fase 6
+  const imageCols = await db.getAllAsync<{ name: string }>(
+    `PRAGMA table_info(images)`,
+  );
+  const hasStorageUploaded = imageCols.some(
+    (c) => c.name === 'storage_uploaded',
+  );
+  if (!hasStorageUploaded) {
+    await db.execAsync(
+      `ALTER TABLE images ADD COLUMN storage_uploaded INTEGER NOT NULL DEFAULT 0;`,
+    );
+  }
 }
 
 /**
@@ -106,8 +121,8 @@ export function getLocalDatabase(): Promise<SQLite.SQLiteDatabase> {
 }
 
 /**
- * Enfileira (com coalescência por entidade) uma mutação local na `sync_outbox`
- * para envio futuro pelo motor de sincronização da Fase 6.
+ * Enfileira (com coalescência por entidade e operação) uma mutação local na `sync_outbox`
+ * e notifica o motor de sincronização da Fase 6.
  */
 export async function enqueueLocalSyncMutation(
   db: SQLite.SQLiteDatabase,
@@ -136,4 +151,6 @@ export async function enqueueLocalSyncMutation(
       params.timestampIso,
     ],
   );
+
+  notifyLocalMutation(params.ownerId);
 }
