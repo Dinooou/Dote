@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
 import type { Session, User } from '@supabase/supabase-js';
 import { readPublicEnv } from '@/config/env';
 import { getSupabaseClient } from '@/core/supabase/client';
@@ -14,6 +15,7 @@ import { mapAuthErrorToMessage } from '@/features/auth/auth-errors';
 import {
   type LoginFormInput,
   type RegisterFormInput,
+  resolveEmailConfirmationRedirectUrl,
   validateLoginInput,
   validateRegisterInput,
 } from '@/features/auth/validation';
@@ -62,6 +64,22 @@ function resolveFallbackDisplayName(
   }
 
   return 'Estudante';
+}
+
+function clearAuthTokenHashFromBrowserUrl(): void {
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    typeof window.location?.hash === 'string' &&
+    (window.location.hash.includes('access_token=') ||
+      window.location.hash.includes('error_description='))
+  ) {
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${window.location.search}`,
+    );
+  }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -114,6 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const initialSession = data.session ?? null;
         setSession(initialSession);
         if (initialSession?.user) {
+          clearAuthTokenHashFromBrowserUrl();
           void loadProfile(initialSession.user.id);
         }
       })
@@ -136,6 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setSession(nextSession);
       if (nextSession?.user) {
+        clearAuthTokenHashFromBrowserUrl();
         void loadProfile(nextSession.user.id);
       } else {
         setProfile(null);
@@ -201,10 +221,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const supabase = getSupabaseClient();
+        const currentOrigin =
+          Platform.OS === 'web' && typeof window !== 'undefined'
+            ? window.location.origin
+            : null;
+
         const { data, error } = await supabase.auth.signUp({
           email: validation.data.email,
           password: validation.data.password,
           options: {
+            emailRedirectTo: resolveEmailConfirmationRedirectUrl(currentOrigin),
             data: {
               display_name: validation.data.displayName,
             },
