@@ -20,6 +20,7 @@ import {
   type ToolbarItemId,
 } from '@/features/annotations/types';
 import { NumericSliderRow } from '@/shared/ui/numeric-slider-row';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export interface DrawingToolbarProps {
   activeTool: EditorTool;
@@ -139,6 +140,7 @@ export function DrawingToolbar({
   onUndo,
   onRedo,
 }: DrawingToolbarProps) {
+  const { colors } = usePreferences();
   const [openFlyout, setOpenFlyout] = useState<OpenFlyoutKind>(null);
 
   // Estado local da ordem para animação imediata durante o arraste estilo Windows Taskbar
@@ -391,13 +393,19 @@ export function DrawingToolbar({
             accessibilityLabel={`Pincéis (${currentBrushOption.title})`}
             style={[
               styles.slotBtn,
-              active ? styles.slotBtnActiveIndigo : null,
+              { backgroundColor: colors.bgInput },
+              active
+                ? [
+                    styles.slotBtnActiveIndigo,
+                    { backgroundColor: colors.accent },
+                  ]
+                : null,
             ]}
           >
             <Ionicons
               name={currentBrushOption.icon}
               size={20}
-              color={active ? '#FFFFFF' : '#334155'}
+              color={active ? '#FFFFFF' : colors.textSecondary}
             />
             {/* Triângulo no canto inferior direito igual aos apps de design/sketch (Imagem 2) */}
             <View
@@ -405,7 +413,7 @@ export function DrawingToolbar({
                 styles.flyoutCornerTriangle,
                 active
                   ? styles.flyoutCornerTriangleLight
-                  : styles.flyoutCornerTriangleDark,
+                  : { borderBottomColor: colors.textMuted },
               ]}
             />
           </View>
@@ -417,12 +425,16 @@ export function DrawingToolbar({
         return (
           <View
             accessibilityLabel="Borracha"
-            style={[styles.slotBtn, active ? styles.slotBtnActiveRose : null]}
+            style={[
+              styles.slotBtn,
+              { backgroundColor: colors.bgInput },
+              active ? styles.slotBtnActiveRose : null,
+            ]}
           >
             <Ionicons
               name="tablet-landscape-outline"
               size={19}
-              color={active ? '#FFFFFF' : '#334155'}
+              color={active ? '#FFFFFF' : colors.textSecondary}
             />
           </View>
         );
@@ -437,7 +449,14 @@ export function DrawingToolbar({
         return (
           <View
             accessibilityLabel="Ajustar espessura, dureza e opacidade"
-            style={[styles.slotBtn, active ? styles.slotBtnSoftActive : null]}
+            style={[
+              styles.slotBtn,
+              {
+                backgroundColor: active ? colors.accentSoft : colors.bgInput,
+                borderColor: active ? colors.accentBorder : 'transparent',
+                borderWidth: active ? 1 : 0,
+              },
+            ]}
           >
             <View
               style={[
@@ -450,7 +469,7 @@ export function DrawingToolbar({
                 },
               ]}
             />
-            <Text style={styles.microValueTag}>
+            <Text style={[styles.microValueTag, { color: colors.textMuted }]}>
               {Math.round(brushSettings.width)}
             </Text>
           </View>
@@ -461,7 +480,7 @@ export function DrawingToolbar({
         return (
           <View
             accessibilityLabel="Matriz e escala de cores"
-            style={styles.slotBtn}
+            style={[styles.slotBtn, { backgroundColor: colors.bgInput }]}
           >
             <View
               style={[
@@ -480,13 +499,19 @@ export function DrawingToolbar({
             accessibilityLabel="Adicionar texto"
             style={[
               styles.slotBtn,
-              active ? styles.slotBtnActiveIndigo : null,
+              { backgroundColor: colors.bgInput },
+              active
+                ? [
+                    styles.slotBtnActiveIndigo,
+                    { backgroundColor: colors.accent },
+                  ]
+                : null,
             ]}
           >
             <Ionicons
               name="text"
               size={20}
-              color={active ? '#FFFFFF' : '#334155'}
+              color={active ? '#FFFFFF' : colors.textSecondary}
             />
           </View>
         );
@@ -499,13 +524,19 @@ export function DrawingToolbar({
             accessibilityLabel="Adicionar Post-it"
             style={[
               styles.slotBtn,
-              active ? styles.slotBtnActiveIndigo : null,
+              { backgroundColor: colors.bgInput },
+              active
+                ? [
+                    styles.slotBtnActiveIndigo,
+                    { backgroundColor: colors.accent },
+                  ]
+                : null,
             ]}
           >
             <Ionicons
               name="document-text-outline"
               size={20}
-              color={active ? '#FFFFFF' : '#334155'}
+              color={active ? '#FFFFFF' : colors.textSecondary}
             />
           </View>
         );
@@ -515,11 +546,27 @@ export function DrawingToolbar({
         return (
           <View
             accessibilityLabel={`Camadas (${activeLayerName})`}
-            style={styles.slotBtn}
+            style={[styles.slotBtn, { backgroundColor: colors.bgInput }]}
           >
-            <Ionicons name="layers-outline" size={20} color="#4F46E5" />
-            <View style={styles.layerCountBadge}>
-              <Text style={styles.layerCountBadgeText}>{layerCount}</Text>
+            <Ionicons
+              name="layers-outline"
+              size={20}
+              color={colors.accentText}
+            />
+            <View
+              style={[
+                styles.layerCountBadge,
+                { backgroundColor: colors.accentSoft },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.layerCountBadgeText,
+                  { color: colors.accentText },
+                ]}
+              >
+                {layerCount}
+              </Text>
             </View>
           </View>
         );
@@ -571,8 +618,22 @@ export function DrawingToolbar({
             FLYOUT 1: Lista única de Pincéis (abre no clique e fecha ao escolher!)
            ===================================================================== */}
         {openFlyout === 'brushes' ? (
-          <View style={[styles.flyoutCard, styles.brushFlyoutWidth, flyoutPositionStyle]}>
-            <Text style={styles.flyoutHeaderLabel}>Escolher pincel</Text>
+          <View
+            style={[
+              styles.flyoutCard,
+              styles.brushFlyoutWidth,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+              flyoutPositionStyle,
+            ]}
+          >
+            <Text
+              style={[styles.flyoutHeaderLabel, { color: colors.textMuted }]}
+            >
+              Escolher pincel
+            </Text>
             {BRUSH_FLYOUT_OPTIONS.map((opt) => {
               const selected =
                 isBrushSelected && activeBrushTool === opt.id;
@@ -587,24 +648,37 @@ export function DrawingToolbar({
                   }}
                   style={({ pressed }) => [
                     styles.brushFlyoutRow,
-                    selected ? styles.brushFlyoutRowActive : null,
-                    pressed ? styles.brushFlyoutRowPressed : null,
+                    selected ? { backgroundColor: colors.accentSoft } : null,
+                    pressed && !selected
+                      ? { backgroundColor: colors.bgSubtle }
+                      : null,
                   ]}
                 >
                   <View style={styles.brushActiveIndicatorCol}>
-                    {selected ? <View style={styles.brushActiveSquare} /> : null}
+                    {selected ? (
+                      <View
+                        style={[
+                          styles.brushActiveSquare,
+                          { backgroundColor: colors.accentText },
+                        ]}
+                      />
+                    ) : null}
                   </View>
 
                   <View
                     style={[
                       styles.brushFlyoutIconBox,
-                      selected ? styles.brushFlyoutIconBoxActive : null,
+                      {
+                        backgroundColor: selected
+                          ? colors.bgSurface
+                          : colors.bgInput,
+                      },
                     ]}
                   >
                     <Ionicons
                       name={opt.icon}
                       size={18}
-                      color={selected ? '#4F46E5' : '#334155'}
+                      color={selected ? colors.accentText : colors.textSecondary}
                     />
                   </View>
 
@@ -612,12 +686,22 @@ export function DrawingToolbar({
                     <Text
                       style={[
                         styles.brushFlyoutTitle,
+                        {
+                          color: selected
+                            ? colors.accentText
+                            : colors.textPrimary,
+                        },
                         selected ? styles.brushFlyoutTitleActive : null,
                       ]}
                     >
                       {opt.title}
                     </Text>
-                    <Text style={styles.brushFlyoutSubtitle}>
+                    <Text
+                      style={[
+                        styles.brushFlyoutSubtitle,
+                        { color: colors.textMuted },
+                      ]}
+                    >
                       {opt.subtitle}
                     </Text>
                   </View>
@@ -631,9 +715,21 @@ export function DrawingToolbar({
             FLYOUT 2: Sliders + Números de Espessura, Dureza, Opacidade e Cores Rápidas
            ===================================================================== */}
         {openFlyout === 'tuning' ? (
-          <View style={[styles.flyoutCard, styles.tuningFlyoutWidth, flyoutPositionStyle]}>
+          <View
+            style={[
+              styles.flyoutCard,
+              styles.tuningFlyoutWidth,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+              flyoutPositionStyle,
+            ]}
+          >
             <View style={styles.flyoutTitleRow}>
-              <Text style={styles.flyoutHeaderLabel}>
+              <Text
+                style={[styles.flyoutHeaderLabel, { color: colors.textMuted }]}
+              >
                 {isEraser
                   ? 'Ajustes da Borracha'
                   : `Ajustes · ${currentBrushOption.title.replace('Ferramenta ', '')}`}
@@ -643,7 +739,7 @@ export function DrawingToolbar({
                 onPress={() => setOpenFlyout(null)}
                 hitSlop={8}
               >
-                <Ionicons name="close" size={18} color="#64748B" />
+                <Ionicons name="close" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
 
@@ -678,7 +774,12 @@ export function DrawingToolbar({
             />
 
             {!isEraser ? (
-              <View style={styles.quickSwatchesRow}>
+              <View
+                style={[
+                  styles.quickSwatchesRow,
+                  { borderTopColor: colors.border },
+                ]}
+              >
                 {QUICK_COLOR_SWATCHES.map((hex) => {
                   const active =
                     brushSettings.color.toUpperCase() === hex.toUpperCase();
@@ -690,8 +791,16 @@ export function DrawingToolbar({
                       onPress={() => onUpdateBrush({ color: hex })}
                       style={[
                         styles.miniQuickSwatch,
-                        { backgroundColor: hex },
-                        active ? styles.miniQuickSwatchSelected : null,
+                        {
+                          backgroundColor: hex,
+                          borderColor: colors.borderStrong,
+                        },
+                        active
+                          ? [
+                              styles.miniQuickSwatchSelected,
+                              { borderColor: colors.accent },
+                            ]
+                          : null,
                       ]}
                     />
                   );
@@ -705,8 +814,22 @@ export function DrawingToolbar({
             FLYOUT 3: Mover a Barra para qualquer uma das 4 Extremidades (Item 3)
            ===================================================================== */}
         {openFlyout === 'dockEdge' ? (
-          <View style={[styles.flyoutCard, styles.dockEdgeFlyoutWidth, flyoutPositionStyle]}>
-            <Text style={styles.flyoutHeaderLabel}>Posição da barra</Text>
+          <View
+            style={[
+              styles.flyoutCard,
+              styles.dockEdgeFlyoutWidth,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+              flyoutPositionStyle,
+            ]}
+          >
+            <Text
+              style={[styles.flyoutHeaderLabel, { color: colors.textMuted }]}
+            >
+              Posição da barra
+            </Text>
             {DOCK_EDGE_OPTIONS.map((opt) => {
               const selected = dockEdge === opt.edge;
               return (
@@ -719,17 +842,22 @@ export function DrawingToolbar({
                   }}
                   style={[
                     styles.edgeOptionRow,
-                    selected ? styles.brushFlyoutRowActive : null,
+                    selected ? { backgroundColor: colors.accentSoft } : null,
                   ]}
                 >
                   <Ionicons
                     name={opt.icon}
                     size={18}
-                    color={selected ? '#4F46E5' : '#475569'}
+                    color={selected ? colors.accentText : colors.textSecondary}
                   />
                   <Text
                     style={[
                       styles.edgeOptionText,
+                      {
+                        color: selected
+                          ? colors.accentText
+                          : colors.textSecondary,
+                      },
                       selected ? styles.brushFlyoutTitleActive : null,
                     ]}
                   >
@@ -747,6 +875,10 @@ export function DrawingToolbar({
         <View
           style={[
             styles.dockPill,
+            {
+              backgroundColor: colors.bgFloating,
+              borderColor: colors.border,
+            },
             isHorizontal ? styles.dockPillHorizontal : styles.dockPillVertical,
           ]}
         >
@@ -756,17 +888,26 @@ export function DrawingToolbar({
             {...gripResponder}
             style={[
               styles.gripBtn,
-              openFlyout === 'dockEdge' ? styles.slotBtnSoftActive : null,
+              openFlyout === 'dockEdge'
+                ? {
+                    backgroundColor: colors.accentSoft,
+                    borderWidth: 1,
+                    borderColor: colors.accentBorder,
+                  }
+                : null,
               webGrabCursor,
             ]}
           >
-            <Ionicons name="move-outline" size={17} color="#64748B" />
+            <Ionicons name="move-outline" size={17} color={colors.textMuted} />
           </View>
 
           <View
-            style={
-              isHorizontal ? styles.separatorVertical : styles.separatorHorizontal
-            }
+            style={[
+              isHorizontal
+                ? styles.separatorVertical
+                : styles.separatorHorizontal,
+              { backgroundColor: colors.border },
+            ]}
           />
 
           {/* Ícones de ferramentas reordenáveis por arraste (estilo barra do Windows!) */}
@@ -800,9 +941,12 @@ export function DrawingToolbar({
           </View>
 
           <View
-            style={
-              isHorizontal ? styles.separatorVertical : styles.separatorHorizontal
-            }
+            style={[
+              isHorizontal
+                ? styles.separatorVertical
+                : styles.separatorHorizontal,
+              { backgroundColor: colors.border },
+            ]}
           />
 
           {/* Desfazer / Refazer (também acionáveis por Ctrl+Z / Ctrl+Y) */}
@@ -824,7 +968,7 @@ export function DrawingToolbar({
               <Ionicons
                 name="arrow-undo-outline"
                 size={18}
-                color={canUndo ? '#1E293B' : '#CBD5E1'}
+                color={canUndo ? colors.textPrimary : colors.border}
               />
             </Pressable>
 
@@ -841,7 +985,7 @@ export function DrawingToolbar({
               <Ionicons
                 name="arrow-redo-outline"
                 size={18}
-                color={canRedo ? '#1E293B' : '#CBD5E1'}
+                color={canRedo ? colors.textPrimary : colors.border}
               />
             </Pressable>
           </View>

@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formatFileSize } from '@/features/images/image-domain';
 import type { ImageListItem } from '@/features/images/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { formatExactDateTime } from '@/shared/utils/relative-time';
 
@@ -28,6 +29,8 @@ export function ImageActionsModal({
   onMove,
   onDelete,
 }: ImageActionsModalProps) {
+  const { colors } = usePreferences();
+
   if (!image) {
     return null;
   }
@@ -39,18 +42,36 @@ export function ImageActionsModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.backdrop }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.header}>
-            <View style={styles.iconCircle}>
-              <Ionicons name="image" size={24} color="#1D4ED8" />
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: colors.accentSoft },
+              ]}
+            >
+              <Ionicons name="image" size={24} color={colors.accentText} />
             </View>
             <View style={styles.headerTexts}>
-              <Text numberOfLines={2} style={styles.imageName}>
+              <Text
+                numberOfLines={2}
+                style={[styles.imageName, { color: colors.textPrimary }]}
+              >
                 {image.name}
               </Text>
-              <Text style={styles.dimensionsText}>
+              <Text
+                style={[styles.dimensionsText, { color: colors.textMuted }]}
+              >
                 {image.width} × {image.height} px ·{' '}
                 {formatFileSize(image.sizeBytes)}
               </Text>
@@ -58,25 +79,49 @@ export function ImageActionsModal({
           </View>
 
           {!hideTimestamps ? (
-            <View style={styles.timestampsBox}>
+            <View
+              style={[
+                styles.timestampsBox,
+                {
+                  backgroundColor: colors.bgInput,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
               <View style={styles.timestampRow}>
-                <Text style={styles.timestampLabel}>
+                <Text
+                  style={[styles.timestampLabel, { color: colors.textMuted }]}
+                >
                   Última alteração (imagem ou desenho):
                 </Text>
-                <Text style={styles.timestampValue}>
+                <Text
+                  style={[
+                    styles.timestampValue,
+                    { color: colors.textPrimary },
+                  ]}
+                >
                   {formatExactDateTime(image.effectiveUpdatedAt)}
                 </Text>
               </View>
               <View style={styles.timestampRow}>
-                <Text style={styles.timestampLabel}>Importada em:</Text>
-                <Text style={styles.timestampValue}>
+                <Text
+                  style={[styles.timestampLabel, { color: colors.textMuted }]}
+                >
+                  Importada em:
+                </Text>
+                <Text
+                  style={[
+                    styles.timestampValue,
+                    { color: colors.textPrimary },
+                  ]}
+                >
                   {formatExactDateTime(image.createdAt)}
                 </Text>
               </View>
             </View>
           ) : null}
 
-          <View style={styles.actionList}>
+          <View style={[styles.actionList, { borderColor: colors.border }]}>
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -85,11 +130,20 @@ export function ImageActionsModal({
               }}
               style={({ pressed }) => [
                 styles.actionRow,
-                pressed ? styles.actionPressed : null,
+                {
+                  borderBottomColor: colors.border,
+                  backgroundColor: pressed ? colors.bgSubtle : 'transparent',
+                },
               ]}
             >
-              <Ionicons name="pencil-outline" size={22} color="#0F172A" />
-              <Text style={styles.actionText}>Renomear imagem</Text>
+              <Ionicons
+                name="pencil-outline"
+                size={22}
+                color={colors.textPrimary}
+              />
+              <Text style={[styles.actionText, { color: colors.textPrimary }]}>
+                Renomear imagem
+              </Text>
             </Pressable>
 
             <Pressable
@@ -100,15 +154,20 @@ export function ImageActionsModal({
               }}
               style={({ pressed }) => [
                 styles.actionRow,
-                pressed ? styles.actionPressed : null,
+                {
+                  borderBottomColor: colors.border,
+                  backgroundColor: pressed ? colors.bgSubtle : 'transparent',
+                },
               ]}
             >
               <Ionicons
                 name="folder-open-outline"
                 size={22}
-                color="#0F172A"
+                color={colors.textPrimary}
               />
-              <Text style={styles.actionText}>Mover para outra pasta</Text>
+              <Text style={[styles.actionText, { color: colors.textPrimary }]}>
+                Mover para outra pasta
+              </Text>
             </Pressable>
 
             <HoldToDeleteButton
@@ -125,10 +184,15 @@ export function ImageActionsModal({
             onPress={onClose}
             style={({ pressed }) => [
               styles.closeButton,
-              pressed ? styles.actionPressed : null,
+              {
+                backgroundColor: pressed ? colors.bgSubtle : colors.bgInput,
+                borderColor: colors.borderStrong,
+              },
             ]}
           >
-            <Text style={styles.closeText}>Fechar</Text>
+            <Text style={[styles.closeText, { color: colors.textSecondary }]}>
+              Fechar
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -139,7 +203,6 @@ export function ImageActionsModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -147,8 +210,8 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
+    borderWidth: 1,
     padding: 20,
     gap: 16,
   },
@@ -161,7 +224,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: '#DBEAFE',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -172,16 +234,12 @@ const styles = StyleSheet.create({
   imageName: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0F172A',
   },
   dimensionsText: {
     fontSize: 13,
-    color: '#64748B',
   },
   timestampsBox: {
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     borderRadius: 12,
     padding: 12,
     gap: 8,
@@ -191,17 +249,14 @@ const styles = StyleSheet.create({
   },
   timestampLabel: {
     fontSize: 12,
-    color: '#64748B',
     fontWeight: '600',
   },
   timestampValue: {
     fontSize: 14,
-    color: '#0F172A',
     fontWeight: '700',
   },
   actionList: {
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     borderRadius: 14,
     overflow: 'hidden',
   },
@@ -212,36 +267,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  actionPressed: {
-    backgroundColor: '#F1F5F9',
-  },
-  actionDangerPressed: {
-    backgroundColor: '#FEF2F2',
   },
   actionText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#0F172A',
-  },
-  actionDangerText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#DC2626',
   },
   closeButton: {
     minHeight: 50,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#334155',
   },
 });

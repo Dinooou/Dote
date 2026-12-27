@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { FolderMoveCandidate } from '@/features/folders/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 
 export interface MoveFolderModalProps {
@@ -29,6 +30,7 @@ export function MoveFolderModal({
   onClose,
   onSelectTarget,
 }: MoveFolderModalProps) {
+  const { colors } = usePreferences();
   const [isMoving, setIsMoving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -61,7 +63,7 @@ export function MoveFolderModal({
         }
       }}
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.backdrop }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => {
@@ -70,30 +72,51 @@ export function MoveFolderModal({
             }
           }}
         />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.header}>
-            <Text style={styles.title}>Mover &ldquo;{folderName}&rdquo;</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>
+              Mover &ldquo;{folderName}&rdquo;
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Escolha a pasta de destino. A própria pasta e suas subpastas ficam
               bloqueadas para evitar ciclos.
             </Text>
           </View>
 
           {errorMessage ? (
-            <View accessibilityRole="alert" style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMessage}</Text>
+            <View
+              accessibilityRole="alert"
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: colors.dangerBg,
+                  borderColor: colors.dangerBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                {errorMessage}
+              </Text>
             </View>
           ) : null}
 
           {isLoadingCandidates ? (
             <View style={styles.loadingWrap}>
-              <ActivityIndicator size="large" color="#1D4ED8" />
+              <ActivityIndicator size="large" color={colors.accent} />
             </View>
           ) : (
             <FlatList
               data={candidates}
               keyExtractor={(item) => item.id ?? '__root__'}
-              style={styles.list}
+              style={[styles.list, { borderColor: colors.border }]}
               renderItem={({ item }) => (
                 <Pressable
                   accessibilityRole="button"
@@ -104,27 +127,42 @@ export function MoveFolderModal({
                   }}
                   style={({ pressed }) => [
                     styles.candidateRow,
-                    { paddingLeft: 14 + Math.min(item.depth, 5) * 14 },
-                    item.disabled ? styles.candidateDisabled : null,
-                    pressed && !item.disabled ? styles.candidatePressed : null,
+                    {
+                      paddingLeft: 14 + Math.min(item.depth, 5) * 14,
+                      borderBottomColor: colors.border,
+                      backgroundColor: item.disabled
+                        ? colors.bgInput
+                        : pressed
+                          ? colors.accentSoft
+                          : 'transparent',
+                    },
                   ]}
                 >
                   <Ionicons
                     name={item.id === null ? 'home-outline' : 'folder-outline'}
                     size={22}
-                    color={item.disabled ? '#94A3B8' : '#1D4ED8'}
+                    color={
+                      item.disabled ? colors.textMuted : colors.accentText
+                    }
                   />
                   <View style={styles.candidateTexts}>
                     <Text
                       numberOfLines={1}
                       style={[
                         styles.candidateName,
-                        item.disabled ? styles.candidateNameDisabled : null,
+                        {
+                          color: item.disabled
+                            ? colors.textMuted
+                            : colors.textPrimary,
+                        },
                       ]}
                     >
                       {item.name}
                     </Text>
-                    <Text numberOfLines={2} style={styles.candidateMeta}>
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.candidateMeta, { color: colors.textMuted }]}
+                    >
                       {item.disabled && item.disabledReason
                         ? item.disabledReason
                         : item.pathLabel}
@@ -150,7 +188,6 @@ export function MoveFolderModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -159,8 +196,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     maxHeight: '82%',
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
+    borderWidth: 1,
     padding: 22,
     gap: 14,
   },
@@ -170,12 +207,10 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
   },
   subtitle: {
     fontSize: 13,
     lineHeight: 19,
-    color: '#475569',
   },
   loadingWrap: {
     paddingVertical: 32,
@@ -184,7 +219,6 @@ const styles = StyleSheet.create({
   list: {
     maxHeight: 340,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     borderRadius: 12,
   },
   candidateRow: {
@@ -195,13 +229,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  candidatePressed: {
-    backgroundColor: '#EFF6FF',
-  },
-  candidateDisabled: {
-    backgroundColor: '#F8FAFC',
   },
   candidateTexts: {
     flex: 1,
@@ -210,24 +237,16 @@ const styles = StyleSheet.create({
   candidateName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F172A',
-  },
-  candidateNameDisabled: {
-    color: '#94A3B8',
   },
   candidateMeta: {
     fontSize: 12,
-    color: '#64748B',
   },
   errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
   },
   errorText: {
     fontSize: 14,
-    color: '#B91C1C',
   },
 });

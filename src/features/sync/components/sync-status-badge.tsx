@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { useSync } from '@/features/sync/sync-context';
 import type { SyncVisualStatus } from '@/features/sync/types';
 import { formatExactDateTime } from '@/shared/utils/relative-time';
@@ -17,45 +18,90 @@ export interface SyncStatusBadgeProps {
   compact?: boolean;
 }
 
-const STATUS_META: Record<
-  SyncVisualStatus,
-  {
-    label: string;
-    icon: keyof typeof Ionicons.glyphMap;
-    bg: string;
-    border: string;
-    fg: string;
+interface StatusPalette {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  bg: string;
+  border: string;
+  fg: string;
+}
+
+function getStatusMeta(
+  status: SyncVisualStatus,
+  isDark: boolean,
+): StatusPalette {
+  if (isDark) {
+    switch (status) {
+      case 'synced':
+        return {
+          label: 'Sincronizado',
+          icon: 'cloud-done-outline',
+          bg: 'rgba(16, 185, 129, 0.16)',
+          border: 'rgba(52, 211, 153, 0.35)',
+          fg: '#6EE7B7',
+        };
+      case 'pending':
+        return {
+          label: 'Pendente',
+          icon: 'cloud-upload-outline',
+          bg: 'rgba(99, 102, 241, 0.2)',
+          border: 'rgba(129, 140, 248, 0.42)',
+          fg: '#A5B4FC',
+        };
+      case 'offline':
+        return {
+          label: 'Offline',
+          icon: 'cloud-offline-outline',
+          bg: '#273549',
+          border: '#475569',
+          fg: '#CBD5E1',
+        };
+      case 'error':
+        return {
+          label: 'Erro',
+          icon: 'alert-circle-outline',
+          bg: 'rgba(225, 29, 72, 0.18)',
+          border: 'rgba(251, 113, 133, 0.38)',
+          fg: '#FDA4AF',
+        };
+    }
   }
-> = {
-  synced: {
-    label: 'Sincronizado',
-    icon: 'cloud-done-outline',
-    bg: '#ECFDF5',
-    border: '#A7F3D0',
-    fg: '#047857',
-  },
-  pending: {
-    label: 'Pendente',
-    icon: 'cloud-upload-outline',
-    bg: '#EEF2FF',
-    border: '#C7D2FE',
-    fg: '#4F46E5',
-  },
-  offline: {
-    label: 'Offline',
-    icon: 'cloud-offline-outline',
-    bg: '#F1F5F9',
-    border: '#CBD5E1',
-    fg: '#475569',
-  },
-  error: {
-    label: 'Erro',
-    icon: 'alert-circle-outline',
-    bg: '#FEF2F2',
-    border: '#FECACA',
-    fg: '#B91C1C',
-  },
-};
+
+  switch (status) {
+    case 'synced':
+      return {
+        label: 'Sincronizado',
+        icon: 'cloud-done-outline',
+        bg: '#ECFDF5',
+        border: '#A7F3D0',
+        fg: '#047857',
+      };
+    case 'pending':
+      return {
+        label: 'Pendente',
+        icon: 'cloud-upload-outline',
+        bg: '#EEF2FF',
+        border: '#C7D2FE',
+        fg: '#4F46E5',
+      };
+    case 'offline':
+      return {
+        label: 'Offline',
+        icon: 'cloud-offline-outline',
+        bg: '#F1F5F9',
+        border: '#CBD5E1',
+        fg: '#475569',
+      };
+    case 'error':
+      return {
+        label: 'Erro',
+        icon: 'alert-circle-outline',
+        bg: '#FEF2F2',
+        border: '#FECACA',
+        fg: '#B91C1C',
+      };
+  }
+}
 
 /**
  * Indicador visível de estado de sincronização exigido pelo RF09:
@@ -63,6 +109,7 @@ const STATUS_META: Record<
  * minimalista com detalhes e botão de retentativa manual ao ser tocado.
  */
 export function SyncStatusBadge({ compact = false }: SyncStatusBadgeProps) {
+  const { colors, isDark } = usePreferences();
   const {
     status,
     isSyncing,
@@ -73,7 +120,7 @@ export function SyncStatusBadge({ compact = false }: SyncStatusBadgeProps) {
   } = useSync();
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
-  const meta = STATUS_META[status];
+  const meta = getStatusMeta(status, isDark);
   const displayLabel =
     status === 'pending' && pendingCount > 0
       ? compact
@@ -125,22 +172,36 @@ export function SyncStatusBadge({ compact = false }: SyncStatusBadgeProps) {
             style={StyleSheet.absoluteFill}
           />
 
-          <View style={styles.popoverCard}>
+          <View
+            style={[
+              styles.popoverCard,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.popoverHeader}>
               <View style={styles.titleRow}>
                 <Ionicons name={meta.icon} size={18} color={meta.fg} />
-                <Text style={styles.popoverTitle}>{meta.label}</Text>
+                <Text
+                  style={[styles.popoverTitle, { color: colors.textPrimary }]}
+                >
+                  {meta.label}
+                </Text>
               </View>
               <Pressable
                 accessibilityRole="button"
                 hitSlop={8}
                 onPress={() => setIsDetailsOpen(false)}
               >
-                <Ionicons name="close" size={16} color="#64748B" />
+                <Ionicons name="close" size={16} color={colors.textMuted} />
               </Pressable>
             </View>
 
-            <Text style={styles.popoverBody}>
+            <Text
+              style={[styles.popoverBody, { color: colors.textSecondary }]}
+            >
               {status === 'synced'
                 ? 'Suas pastas, imagens e marcações estão sincronizadas com a nuvem.'
                 : status === 'offline'
@@ -153,7 +214,9 @@ export function SyncStatusBadge({ compact = false }: SyncStatusBadgeProps) {
             </Text>
 
             {lastSyncedAt ? (
-              <Text style={styles.lastSyncCaption}>
+              <Text
+                style={[styles.lastSyncCaption, { color: colors.textMuted }]}
+              >
                 Última sincronização: {formatExactDateTime(lastSyncedAt)}
               </Text>
             ) : null}
@@ -167,6 +230,7 @@ export function SyncStatusBadge({ compact = false }: SyncStatusBadgeProps) {
                 }}
                 style={({ pressed }) => [
                   styles.syncNowBtn,
+                  { backgroundColor: colors.accent },
                   isSyncing || status === 'offline'
                     ? styles.syncNowBtnDisabled
                     : null,
@@ -218,14 +282,12 @@ const styles = StyleSheet.create({
   popoverCard: {
     width: '100%',
     maxWidth: 304,
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 14,
     gap: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#1E1B4B',
-    shadowOpacity: 0.14,
+    shadowColor: '#020617',
+    shadowOpacity: 0.22,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },
     elevation: 12,
@@ -243,21 +305,17 @@ const styles = StyleSheet.create({
   popoverTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: '#0F172A',
   },
   popoverBody: {
     fontSize: 12.5,
     lineHeight: 18,
-    color: '#475569',
   },
   lastSyncCaption: {
     fontSize: 11,
-    color: '#94A3B8',
   },
   syncNowBtn: {
     height: 36,
     borderRadius: 11,
-    backgroundColor: '#4F46E5',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

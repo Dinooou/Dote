@@ -20,7 +20,7 @@ Na Fase 8 preparamos a geração do instalador nativo Android do **Dote** (**RF1
 
 1. **Perfis `preview` e `production` com `"buildType": "apk"` em `eas.json`:** Ambos geram `.apk` instalável diretamente, vinculados aos ambientes `"preview"` e `"production"` do EAS Services e com `"appVersionSource": "remote"`.
 2. **Cooperação `app.json` minimalista + `app.config.ts`:** Mantemos `app.json` (`{ "expo": {} }`) exclusivamente para receber `extra.eas.projectId` gravado automaticamente pelo `eas init`, propagado por `...config.extra` no `app.config.ts`, enquanto toda a identidade do app continua centralizada em `src/config/app-meta.json`.
-3. **Menor privilégio e consistência visual no Android:** Bloqueamos explicitamente `android.permission.RECORD_AUDIO` via `android.blockedPermissions` e fixamos `userInterfaceStyle: "light"` para alinhar barras e controles nativos ao tema claro do aplicativo.
+3. **Menor privilégio e tema dinâmico (`Claro / Escuro / Sistema`) no Android e na Web:** Bloqueamos explicitamente `android.permission.RECORD_AUDIO` via `android.blockedPermissions` e mantemos `userInterfaceStyle: "automatic"` em `app.config.ts`, combinando a detecção reativa do tema do celular (`useColorScheme` + `Appearance.setColorScheme`) com um seletor local de 3 modos (`Claro`, `Escuro` e `Sistema` — padrão `system`) persistido em `AsyncStorage`, sem nunca alterar as cores da imagem original ou do papel de desenho Skia.
 
 ## Motivo
 

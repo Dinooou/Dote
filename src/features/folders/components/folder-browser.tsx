@@ -44,6 +44,7 @@ import type {
   ImageListItem,
 } from '@/features/images/types';
 import { SettingsPopover } from '@/features/settings/components/settings-popover';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { SyncStatusBadge } from '@/features/sync/components/sync-status-badge';
 import { useSync } from '@/features/sync/sync-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
@@ -64,6 +65,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
   const navigation = useNavigation();
   const { width: windowWidth } = useWindowDimensions();
   const { user, displayName, signOut } = useAuth();
+  const { colors } = usePreferences();
   const { subscribeToRemoteUpdates } = useSync();
   const now = useNowTicker(30_000);
 
@@ -543,10 +545,18 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
 
   if (missingFolder) {
     return (
-      <View style={styles.centeredState}>
-        <Ionicons name="alert-circle-outline" size={44} color="#64748B" />
-        <Text style={styles.emptyTitle}>Pasta não encontrada</Text>
-        <Text style={styles.emptyBody}>
+      <View
+        style={[styles.centeredState, { backgroundColor: colors.bgScreen }]}
+      >
+        <Ionicons
+          name="alert-circle-outline"
+          size={44}
+          color={colors.textMuted}
+        />
+        <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+          Pasta não encontrada
+        </Text>
+        <Text style={[styles.emptyBody, { color: colors.textMuted }]}>
           Esta pasta pode ter sido excluída ou movida.
         </Text>
         <PrimaryButton
@@ -560,7 +570,16 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
   }
 
   const renderFolderCard = (item: FolderListItem) => (
-    <View key={item.id} style={styles.folderCard}>
+    <View
+      key={item.id}
+      style={[
+        styles.folderCard,
+        {
+          backgroundColor: colors.bgSurface,
+          borderColor: colors.border,
+        },
+      ]}
+    >
       {/* Área principal clicável separada do botão de opções para nunca aninhar <button> na Web */}
       <Pressable
         accessibilityRole="button"
@@ -578,27 +597,48 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
         }}
         style={({ pressed }) => [
           styles.folderMainTrigger,
-          pressed ? styles.folderCardPressed : null,
+          pressed ? { backgroundColor: colors.bgSubtle } : null,
         ]}
       >
-        <View style={styles.folderIconWrap}>
-          <Ionicons name="folder" size={26} color="#4F46E5" />
+        <View
+          style={[
+            styles.folderIconWrap,
+            { backgroundColor: colors.accentSoft },
+          ]}
+        >
+          <Ionicons name="folder" size={26} color={colors.accentText} />
         </View>
 
         <View style={styles.folderInfo}>
           <View style={styles.folderTitleRow}>
-            <Text numberOfLines={1} style={styles.folderName}>
+            <Text
+              numberOfLines={1}
+              style={[styles.folderName, { color: colors.textPrimary }]}
+            >
               {item.name}
             </Text>
             {item.directSubfolderCount > 0 ? (
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>
+              <View
+                style={[
+                  styles.countBadge,
+                  { backgroundColor: colors.bgSubtle },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.countBadgeText,
+                    { color: colors.textSecondary },
+                  ]}
+                >
                   {item.directSubfolderCount}
                 </Text>
               </View>
             ) : null}
           </View>
-          <Text numberOfLines={1} style={styles.folderUpdatedText}>
+          <Text
+            numberOfLines={1}
+            style={[styles.folderUpdatedText, { color: colors.textMuted }]}
+          >
             {formatLastModifiedLabel(item.effectiveUpdatedAt, now)}
           </Text>
         </View>
@@ -613,10 +653,14 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
         }}
         style={({ pressed }) => [
           styles.moreButton,
-          pressed ? styles.moreButtonPressed : null,
+          pressed ? { backgroundColor: colors.bgSubtle } : null,
         ]}
       >
-        <Ionicons name="ellipsis-vertical" size={20} color="#475569" />
+        <Ionicons
+          name="ellipsis-vertical"
+          size={20}
+          color={colors.textSecondary}
+        />
       </Pressable>
     </View>
   );
@@ -629,16 +673,19 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
         : '';
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: colors.bgScreen }]}>
       <View style={styles.contentColumn}>
         {/* Topo: Saudação na raiz OU trilha de Breadcrumbs dentro de uma pasta */}
         {parentId === null ? (
           <View style={styles.topUserBar}>
             <View style={styles.userTexts}>
-              <Text numberOfLines={1} style={styles.greetingText}>
+              <Text
+                numberOfLines={1}
+                style={[styles.greetingText, { color: colors.textPrimary }]}
+              >
                 Olá, {displayName}
               </Text>
-              <Text style={styles.helperHint}>
+              <Text style={[styles.helperHint, { color: colors.textMuted }]}>
                 Abra uma pasta para importar imagens · Toque longo para detalhes
               </Text>
             </View>
@@ -653,10 +700,19 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 }}
                 style={({ pressed }) => [
                   styles.settingsIconButton,
-                  pressed ? styles.signOutPressed : null,
+                  {
+                    backgroundColor: pressed
+                      ? colors.bgSubtle
+                      : colors.bgSurface,
+                    borderColor: colors.borderStrong,
+                  },
                 ]}
               >
-                <Ionicons name="settings-outline" size={21} color="#334155" />
+                <Ionicons
+                  name="settings-outline"
+                  size={21}
+                  color={colors.textSecondary}
+                />
               </Pressable>
 
               <Pressable
@@ -668,11 +724,24 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 }}
                 style={({ pressed }) => [
                   styles.signOutButton,
-                  pressed ? styles.signOutPressed : null,
+                  {
+                    backgroundColor: pressed
+                      ? colors.bgSubtle
+                      : colors.bgSurface,
+                    borderColor: colors.borderStrong,
+                  },
                 ]}
               >
-                <Ionicons name="log-out-outline" size={20} color="#334155" />
-                <Text style={styles.signOutText}>Sair</Text>
+                <Ionicons
+                  name="log-out-outline"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+                <Text
+                  style={[styles.signOutText, { color: colors.textSecondary }]}
+                >
+                  Sair
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -688,10 +757,24 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 onPress={() => {
                   router.navigate('/');
                 }}
-                style={styles.breadcrumbChip}
+                style={[
+                  styles.breadcrumbChip,
+                  { backgroundColor: colors.accentSoft },
+                ]}
               >
-                <Ionicons name="home-outline" size={16} color="#1D4ED8" />
-                <Text style={styles.breadcrumbLinkText}>Início</Text>
+                <Ionicons
+                  name="home-outline"
+                  size={16}
+                  color={colors.accentText}
+                />
+                <Text
+                  style={[
+                    styles.breadcrumbLinkText,
+                    { color: colors.accentText },
+                  ]}
+                >
+                  Início
+                </Text>
               </Pressable>
 
               {breadcrumbs.map((crumb, index) => {
@@ -701,13 +784,21 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                     <Ionicons
                       name="chevron-forward"
                       size={15}
-                      color="#94A3B8"
+                      color={colors.textMuted}
                     />
                     {isLast ? (
-                      <View style={styles.breadcrumbChipCurrent}>
+                      <View
+                        style={[
+                          styles.breadcrumbChipCurrent,
+                          { backgroundColor: colors.bgSubtle },
+                        ]}
+                      >
                         <Text
                           numberOfLines={1}
-                          style={styles.breadcrumbCurrentText}
+                          style={[
+                            styles.breadcrumbCurrentText,
+                            { color: colors.textPrimary },
+                          ]}
                         >
                           {crumb.name}
                         </Text>
@@ -721,11 +812,17 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                             params: { folderId: crumb.id },
                           });
                         }}
-                        style={styles.breadcrumbChip}
+                        style={[
+                          styles.breadcrumbChip,
+                          { backgroundColor: colors.accentSoft },
+                        ]}
                       >
                         <Text
                           numberOfLines={1}
-                          style={styles.breadcrumbLinkText}
+                          style={[
+                            styles.breadcrumbLinkText,
+                            { color: colors.accentText },
+                          ]}
                         >
                           {crumb.name}
                         </Text>
@@ -745,8 +842,17 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                   onLongPress={() => setFolderActionsTarget(currentFolder)}
                   style={styles.currentFolderStatusRow}
                 >
-                  <Ionicons name="time-outline" size={15} color="#64748B" />
-                  <Text style={styles.currentFolderStatusText}>
+                  <Ionicons
+                    name="time-outline"
+                    size={15}
+                    color={colors.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.currentFolderStatusText,
+                      { color: colors.textMuted },
+                    ]}
+                  >
                     {formatLastModifiedLabel(
                       currentFolder.effectiveUpdatedAt,
                       now,
@@ -761,15 +867,34 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
         )}
 
         {errorMessage ? (
-          <View accessibilityRole="alert" style={styles.errorBox}>
-            <Text style={styles.errorText}>{errorMessage}</Text>
+          <View
+            accessibilityRole="alert"
+            style={[
+              styles.errorBox,
+              {
+                backgroundColor: colors.dangerBg,
+                borderColor: colors.dangerBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.errorText, { color: colors.dangerText }]}>
+              {errorMessage}
+            </Text>
           </View>
         ) : null}
 
         {importProgress ? (
-          <View style={styles.progressBanner}>
-            <ActivityIndicator size="small" color="#1D4ED8" />
-            <Text style={styles.progressText}>
+          <View
+            style={[
+              styles.progressBanner,
+              {
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.accentBorder,
+              },
+            ]}
+          >
+            <ActivityIndicator size="small" color={colors.accent} />
+            <Text style={[styles.progressText, { color: colors.accentText }]}>
               Comprimindo e salvando imagens ({importProgress.current} de{' '}
               {importProgress.total})...
             </Text>
@@ -778,14 +903,18 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
 
         {isLoading ? (
           <View style={styles.centeredState}>
-            <ActivityIndicator size="large" color="#1D4ED8" />
-            <Text style={styles.loadingText}>Carregando conteúdo...</Text>
+            <ActivityIndicator size="large" color={colors.accent} />
+            <Text style={[styles.loadingText, { color: colors.textMuted }]}>
+              Carregando conteúdo...
+            </Text>
           </View>
         ) : parentId === null ? (
           /* Tela Raiz: Lista de Pastas Principais */
           <>
             <View style={styles.toolbar}>
-              <Text style={styles.sectionTitle}>
+              <Text
+                style={[styles.sectionTitle, { color: colors.textSecondary }]}
+              >
                 Pastas ({subfolders.length})
               </Text>
               <Pressable
@@ -793,6 +922,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 onPress={() => setIsCreateFolderOpen(true)}
                 style={({ pressed }) => [
                   styles.primaryActionChip,
+                  { backgroundColor: colors.accent },
                   pressed ? styles.actionChipPressed : null,
                 ]}
               >
@@ -814,22 +944,40 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                   onRefresh={() => {
                     void loadData('refresh');
                   }}
-                  colors={['#1D4ED8']}
+                  colors={[colors.accent]}
+                  tintColor={colors.accent}
                 />
               }
               ListEmptyComponent={
-                <View style={styles.emptyCard}>
-                  <View style={styles.emptyIconCircle}>
+                <View
+                  style={[
+                    styles.emptyCard,
+                    {
+                      backgroundColor: colors.bgSurface,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.emptyIconCircle,
+                      { backgroundColor: colors.accentSoft },
+                    ]}
+                  >
                     <Ionicons
                       name="folder-open-outline"
                       size={34}
-                      color="#1D4ED8"
+                      color={colors.accentText}
                     />
                   </View>
-                  <Text style={styles.emptyTitle}>
+                  <Text
+                    style={[styles.emptyTitle, { color: colors.textPrimary }]}
+                  >
                     Você ainda não criou nenhuma pasta
                   </Text>
-                  <Text style={styles.emptyBody}>
+                  <Text
+                    style={[styles.emptyBody, { color: colors.textMuted }]}
+                  >
                     Organize suas matérias criando pastas como
                     &ldquo;Faculdade&rdquo; e subpastas como &ldquo;Cálculo
                     II&rdquo; para guardar as fotos do seu caderno.
@@ -854,7 +1002,8 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 onRefresh={() => {
                   void loadData('refresh');
                 }}
-                colors={['#1D4ED8']}
+                colors={[colors.accent]}
+                tintColor={colors.accent}
               />
             }
             ListHeaderComponent={
@@ -869,6 +1018,7 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                     }}
                     style={({ pressed }) => [
                       styles.primaryActionChip,
+                      { backgroundColor: colors.accent },
                       pressed ? styles.actionChipPressed : null,
                     ]}
                   >
@@ -891,15 +1041,27 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                       }}
                       style={({ pressed }) => [
                         styles.secondaryActionChip,
-                        pressed ? styles.secondaryChipPressed : null,
+                        {
+                          backgroundColor: pressed
+                            ? colors.bgSubtle
+                            : colors.bgSurface,
+                          borderColor: colors.borderStrong,
+                        },
                       ]}
                     >
                       <Ionicons
                         name="camera-outline"
                         size={20}
-                        color="#1E293B"
+                        color={colors.textPrimary}
                       />
-                      <Text style={styles.secondaryActionChipText}>Câmera</Text>
+                      <Text
+                        style={[
+                          styles.secondaryActionChipText,
+                          { color: colors.textPrimary },
+                        ]}
+                      >
+                        Câmera
+                      </Text>
                     </Pressable>
                   ) : null}
 
@@ -908,15 +1070,25 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                     onPress={() => setIsCreateFolderOpen(true)}
                     style={({ pressed }) => [
                       styles.secondaryActionChip,
-                      pressed ? styles.secondaryChipPressed : null,
+                      {
+                        backgroundColor: pressed
+                          ? colors.bgSubtle
+                          : colors.bgSurface,
+                        borderColor: colors.borderStrong,
+                      },
                     ]}
                   >
                     <Ionicons
                       name="folder-open-outline"
                       size={19}
-                      color="#1E293B"
+                      color={colors.textPrimary}
                     />
-                    <Text style={styles.secondaryActionChipText}>
+                    <Text
+                      style={[
+                        styles.secondaryActionChipText,
+                        { color: colors.textPrimary },
+                      ]}
+                    >
                       + Subpasta
                     </Text>
                   </Pressable>
@@ -924,7 +1096,12 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
 
                 {subfolders.length > 0 ? (
                   <View style={styles.subfoldersSection}>
-                    <Text style={styles.sectionTitle}>
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
                       Subpastas ({subfolders.length})
                     </Text>
                     <View style={styles.subfoldersList}>
@@ -934,21 +1111,45 @@ export function FolderBrowser({ parentId }: FolderBrowserProps) {
                 ) : null}
 
                 <View style={styles.imagesHeaderRow}>
-                  <Text style={styles.sectionTitle}>
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
                     Imagens ({images.length})
                   </Text>
                 </View>
               </View>
             }
             ListEmptyComponent={
-              <View style={styles.emptyCard}>
-                <View style={styles.emptyIconCircle}>
-                  <Ionicons name="images-outline" size={34} color="#1D4ED8" />
+              <View
+                style={[
+                  styles.emptyCard,
+                  {
+                    backgroundColor: colors.bgSurface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.emptyIconCircle,
+                    { backgroundColor: colors.accentSoft },
+                  ]}
+                >
+                  <Ionicons
+                    name="images-outline"
+                    size={34}
+                    color={colors.accentText}
+                  />
                 </View>
-                <Text style={styles.emptyTitle}>
+                <Text
+                  style={[styles.emptyTitle, { color: colors.textPrimary }]}
+                >
                   Nenhuma imagem nesta pasta
                 </Text>
-                <Text style={styles.emptyBody}>
+                <Text style={[styles.emptyBody, { color: colors.textMuted }]}>
                   {Platform.OS === 'web'
                     ? 'Clique em "Importar imagens" acima para selecionar fotos ou prints de estudo.'
                     : 'Use "Galeria" para importar várias fotos de uma vez ou "Câmera" para fotografar seu caderno.'}

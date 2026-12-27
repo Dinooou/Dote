@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ImageFolderTargetOption } from '@/features/images/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 
 export interface MoveImageModalProps {
@@ -29,6 +30,7 @@ export function MoveImageModal({
   onClose,
   onSelectFolder,
 }: MoveImageModalProps) {
+  const { colors } = usePreferences();
   const [isMoving, setIsMoving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -61,7 +63,7 @@ export function MoveImageModal({
         }
       }}
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.backdrop }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={() => {
@@ -70,29 +72,61 @@ export function MoveImageModal({
             }
           }}
         />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.header}>
-            <Text numberOfLines={2} style={styles.title}>
+            <Text
+              numberOfLines={2}
+              style={[styles.title, { color: colors.textPrimary }]}
+            >
               Mover &ldquo;{imageName}&rdquo;
             </Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Selecione a pasta ou subpasta de destino para esta imagem.
             </Text>
           </View>
 
           {errorMessage ? (
-            <View accessibilityRole="alert" style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMessage}</Text>
+            <View
+              accessibilityRole="alert"
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: colors.dangerBg,
+                  borderColor: colors.dangerBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                {errorMessage}
+              </Text>
             </View>
           ) : null}
 
           {isLoadingOptions ? (
             <View style={styles.loadingWrap}>
-              <ActivityIndicator size="large" color="#1D4ED8" />
+              <ActivityIndicator size="large" color={colors.accent} />
             </View>
           ) : options.length <= 1 ? (
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyText}>
+            <View
+              style={[
+                styles.emptyWrap,
+                {
+                  backgroundColor: colors.bgInput,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.emptyText, { color: colors.textSecondary }]}
+              >
                 Crie outra pasta ou subpasta primeiro para poder mover esta
                 imagem.
               </Text>
@@ -101,7 +135,7 @@ export function MoveImageModal({
             <FlatList
               data={options}
               keyExtractor={(item) => item.id}
-              style={styles.list}
+              style={[styles.list, { borderColor: colors.border }]}
               renderItem={({ item }) => (
                 <Pressable
                   accessibilityRole="button"
@@ -112,27 +146,42 @@ export function MoveImageModal({
                   }}
                   style={({ pressed }) => [
                     styles.optionRow,
-                    { paddingLeft: 14 + Math.min(item.depth, 5) * 14 },
-                    item.disabled ? styles.optionDisabled : null,
-                    pressed && !item.disabled ? styles.optionPressed : null,
+                    {
+                      paddingLeft: 14 + Math.min(item.depth, 5) * 14,
+                      borderBottomColor: colors.border,
+                      backgroundColor: item.disabled
+                        ? colors.bgInput
+                        : pressed
+                          ? colors.accentSoft
+                          : 'transparent',
+                    },
                   ]}
                 >
                   <Ionicons
                     name="folder-outline"
                     size={22}
-                    color={item.disabled ? '#94A3B8' : '#1D4ED8'}
+                    color={
+                      item.disabled ? colors.textMuted : colors.accentText
+                    }
                   />
                   <View style={styles.optionTexts}>
                     <Text
                       numberOfLines={1}
                       style={[
                         styles.optionName,
-                        item.disabled ? styles.optionNameDisabled : null,
+                        {
+                          color: item.disabled
+                            ? colors.textMuted
+                            : colors.textPrimary,
+                        },
                       ]}
                     >
                       {item.name}
                     </Text>
-                    <Text numberOfLines={2} style={styles.optionMeta}>
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.optionMeta, { color: colors.textMuted }]}
+                    >
                       {item.disabled && item.disabledReason
                         ? item.disabledReason
                         : item.pathLabel}
@@ -158,7 +207,6 @@ export function MoveImageModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -167,8 +215,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     maxHeight: '82%',
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
+    borderWidth: 1,
     padding: 22,
     gap: 14,
   },
@@ -178,12 +226,10 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
   },
   subtitle: {
     fontSize: 13,
     lineHeight: 19,
-    color: '#475569',
   },
   loadingWrap: {
     paddingVertical: 32,
@@ -191,21 +237,17 @@ const styles = StyleSheet.create({
   },
   emptyWrap: {
     padding: 18,
-    backgroundColor: '#F8FAFC',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   emptyText: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#475569',
     textAlign: 'center',
   },
   list: {
     maxHeight: 340,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     borderRadius: 12,
   },
   optionRow: {
@@ -216,13 +258,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  optionPressed: {
-    backgroundColor: '#EFF6FF',
-  },
-  optionDisabled: {
-    backgroundColor: '#F8FAFC',
   },
   optionTexts: {
     flex: 1,
@@ -231,24 +266,16 @@ const styles = StyleSheet.create({
   optionName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F172A',
-  },
-  optionNameDisabled: {
-    color: '#94A3B8',
   },
   optionMeta: {
     fontSize: 12,
-    color: '#64748B',
   },
   errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
   },
   errorText: {
     fontSize: 14,
-    color: '#B91C1C',
   },
 });

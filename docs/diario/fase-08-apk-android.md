@@ -15,11 +15,11 @@ Na Fase 8 preparamos, validamos e documentamos todo o pipeline de empacotamento 
    - Adicionados scripts npm padronizados: `npm run eas:login`, `npm run eas:init`, `npm run eas:env:preview`, `npm run eas:env:production`, `npm run build:apk:preview` e `npm run build:apk:production`.
 2. **Integração Automática do `eas init` com `app.config.ts` (`app.json` + `app.config.ts`):**
    - Adicionado um `app.json` base (`{ "expo": {} }`) integrado ao `...config.extra` do `app.config.ts`, permitindo que o comando `npx eas-cli init` registre automaticamente o `extra.eas.projectId` sem exigir edição manual de código TypeScript e mantendo `src/config/app-meta.json` como fonte única do nome e pacote do app.
-3. **Endurecimento de Permissões e Tema Nativo Android (`app.config.ts`):**
+3. **Endurecimento de Permissões e Tema Dinâmico (`Claro / Escuro / Sistema`) (`app.config.ts` e `src/shared/theme/app-theme.ts`):**
    - Aplicado o **Princípio do Menor Privilégio** com `android.blockedPermissions: ["android.permission.RECORD_AUDIO"]`, garantindo que o `.apk` instalado jamais solicite permissão de microfone ao usuário;
-   - Fixado `userInterfaceStyle: "light"` para que celulares Android com modo escuro do sistema ativado não invirtam cursores, switches nativos ou barras sobre a interface clara do Dote.
+   - Mantido `userInterfaceStyle: "automatic"` no `app.config.ts` e implementado o sistema completo de temas com 3 modos (`Claro`, `Escuro` e `Sistema`, iniciando em `Sistema` para acompanhar automaticamente o tema do celular/navegador), persistido localmente no `AsyncStorage` e aplicado em todas as telas, modais e barras flutuantes do estúdio Sketchbook (mantendo a foto e o papel branco sob ela fiéis às cores originais).
 4. **Testes Automatizados e Documentação:**
-   - Criada a suíte `src/config/__tests__/eas-android-config.test.ts` validando os perfis `apk`, a ausência de chaves hardcoded em `eas.json`, a propagação do `projectId` e o bloqueio de permissões intrusivas;
+   - Criada a suíte `src/config/__tests__/eas-android-config.test.ts` e expandida `src/features/settings/__tests__/preferences-storage.test.ts` validando os perfis `apk`, `userInterfaceStyle: "automatic"`, a resolução/persistência dos 3 modos de tema, a ausência de chaves hardcoded em `eas.json`, a propagação do `projectId` e o bloqueio de permissões intrusivas;
    - Atualizado o `README.md` com o roteiro passo a passo completo para gerar, baixar e instalar o `.apk` no aparelho Android.
 
 ---

@@ -5,9 +5,16 @@ import {
   type ToolbarDockEdge,
   type ToolbarItemId,
 } from '@/features/annotations/types';
+import {
+  DEFAULT_THEME_MODE,
+  type ThemeMode,
+} from '@/shared/theme/app-theme';
 
 export const SMOOTH_STROKE_STORAGE_KEY =
   '@dote/preferences:smooth_stroke_v1' as const;
+
+export const THEME_MODE_STORAGE_KEY =
+  '@dote/preferences:theme_mode_v1' as const;
 
 export const TOOLBAR_DOCK_EDGE_STORAGE_KEY =
   '@dote/preferences:toolbar_dock_edge_v1' as const;
@@ -20,6 +27,7 @@ export const TOOLBAR_ITEM_ORDER_STORAGE_KEY =
  */
 export const DEFAULT_SMOOTH_STROKE_ENABLED = false as const;
 
+const VALID_THEME_MODES = new Set<string>(['system', 'light', 'dark']);
 const VALID_DOCK_EDGES = new Set<string>(['bottom', 'top', 'left', 'right']);
 const VALID_TOOLBAR_ITEMS = new Set<string>(DEFAULT_TOOLBAR_ITEM_ORDER);
 
@@ -58,6 +66,27 @@ export async function writeSmoothStrokePreference(
   await driver.setItem(SMOOTH_STROKE_STORAGE_KEY, enabled ? 'true' : 'false');
 }
 
+export async function readThemeModePreference(
+  driver: PreferencesStorageDriver = defaultPreferencesDriver,
+): Promise<ThemeMode> {
+  try {
+    const raw = await driver.getItem(THEME_MODE_STORAGE_KEY);
+    if (raw && VALID_THEME_MODES.has(raw)) {
+      return raw as ThemeMode;
+    }
+    return DEFAULT_THEME_MODE;
+  } catch {
+    return DEFAULT_THEME_MODE;
+  }
+}
+
+export async function writeThemeModePreference(
+  mode: ThemeMode,
+  driver: PreferencesStorageDriver = defaultPreferencesDriver,
+): Promise<void> {
+  await driver.setItem(THEME_MODE_STORAGE_KEY, mode);
+}
+
 export async function readToolbarDockEdgePreference(
   driver: PreferencesStorageDriver = defaultPreferencesDriver,
 ): Promise<ToolbarDockEdge> {
@@ -79,9 +108,6 @@ export async function writeToolbarDockEdgePreference(
   await driver.setItem(TOOLBAR_DOCK_EDGE_STORAGE_KEY, edge);
 }
 
-/**
- * Normaliza qualquer lista salva garantindo que todos os itens da barra existam sem duplicatas.
- */
 export function normalizeToolbarItemOrder(raw: unknown): ToolbarItemId[] {
   if (!Array.isArray(raw)) {
     return [...DEFAULT_TOOLBAR_ITEM_ORDER];

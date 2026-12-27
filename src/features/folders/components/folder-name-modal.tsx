@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { validateFolderName } from '@/features/folders/folder-tree';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { TextField } from '@/shared/ui/text-field';
 
@@ -29,6 +30,7 @@ export function FolderNameModal({
   onClose,
   onSubmit,
 }: FolderNameModalProps) {
+  const { colors } = usePreferences();
   const [name, setName] = useState(initialName);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -81,7 +83,7 @@ export function FolderNameModal({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}
+        style={[styles.backdrop, { backgroundColor: colors.backdrop }]}
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -91,12 +93,33 @@ export function FolderNameModal({
             }
           }}
         />
-        <View style={styles.sheet}>
-          <Text style={styles.title}>{title}</Text>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.title, { color: colors.textPrimary }]}>
+            {title}
+          </Text>
 
           {errorMessage ? (
-            <View accessibilityRole="alert" style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMessage}</Text>
+            <View
+              accessibilityRole="alert"
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: colors.dangerBg,
+                  borderColor: colors.dangerBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                {errorMessage}
+              </Text>
             </View>
           ) : null}
 
@@ -142,7 +165,6 @@ export function FolderNameModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -150,26 +172,22 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
+    borderWidth: 1,
     padding: 22,
     gap: 16,
   },
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0F172A',
   },
   errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
   },
   errorText: {
     fontSize: 14,
-    color: '#B91C1C',
   },
   actions: {
     flexDirection: 'row',

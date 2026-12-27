@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { FolderListItem } from '@/features/folders/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { formatExactDateTime } from '@/shared/utils/relative-time';
 
@@ -24,6 +25,8 @@ export function FolderActionsModal({
   onMove,
   onDelete,
 }: FolderActionsModalProps) {
+  const { colors } = usePreferences();
+
   if (!folder) {
     return null;
   }
@@ -35,18 +38,36 @@ export function FolderActionsModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, { backgroundColor: colors.backdrop }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.header}>
-            <View style={styles.iconCircle}>
-              <Ionicons name="folder" size={24} color="#1D4ED8" />
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: colors.accentSoft },
+              ]}
+            >
+              <Ionicons name="folder" size={24} color={colors.accentText} />
             </View>
             <View style={styles.headerTexts}>
-              <Text numberOfLines={2} style={styles.folderName}>
+              <Text
+                numberOfLines={2}
+                style={[styles.folderName, { color: colors.textPrimary }]}
+              >
                 {folder.name}
               </Text>
-              <Text style={styles.subfolderCount}>
+              <Text
+                style={[styles.subfolderCount, { color: colors.textMuted }]}
+              >
                 {folder.directSubfolderCount === 1
                   ? '1 subpasta direta'
                   : `${folder.directSubfolderCount} subpastas diretas`}
@@ -54,24 +75,42 @@ export function FolderActionsModal({
             </View>
           </View>
 
-          <View style={styles.timestampsBox}>
+          <View
+            style={[
+              styles.timestampsBox,
+              {
+                backgroundColor: colors.bgInput,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.timestampRow}>
-              <Text style={styles.timestampLabel}>
+              <Text
+                style={[styles.timestampLabel, { color: colors.textMuted }]}
+              >
                 Última alteração (pasta e conteúdo):
               </Text>
-              <Text style={styles.timestampValue}>
+              <Text
+                style={[styles.timestampValue, { color: colors.textPrimary }]}
+              >
                 {formatExactDateTime(folder.effectiveUpdatedAt)}
               </Text>
             </View>
             <View style={styles.timestampRow}>
-              <Text style={styles.timestampLabel}>Criada em:</Text>
-              <Text style={styles.timestampValue}>
+              <Text
+                style={[styles.timestampLabel, { color: colors.textMuted }]}
+              >
+                Criada em:
+              </Text>
+              <Text
+                style={[styles.timestampValue, { color: colors.textPrimary }]}
+              >
                 {formatExactDateTime(folder.createdAt)}
               </Text>
             </View>
           </View>
 
-          <View style={styles.actionList}>
+          <View style={[styles.actionList, { borderColor: colors.border }]}>
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -80,11 +119,20 @@ export function FolderActionsModal({
               }}
               style={({ pressed }) => [
                 styles.actionRow,
-                pressed ? styles.actionPressed : null,
+                {
+                  borderBottomColor: colors.border,
+                  backgroundColor: pressed ? colors.bgSubtle : 'transparent',
+                },
               ]}
             >
-              <Ionicons name="pencil-outline" size={22} color="#0F172A" />
-              <Text style={styles.actionText}>Renomear pasta</Text>
+              <Ionicons
+                name="pencil-outline"
+                size={22}
+                color={colors.textPrimary}
+              />
+              <Text style={[styles.actionText, { color: colors.textPrimary }]}>
+                Renomear pasta
+              </Text>
             </Pressable>
 
             <Pressable
@@ -95,15 +143,20 @@ export function FolderActionsModal({
               }}
               style={({ pressed }) => [
                 styles.actionRow,
-                pressed ? styles.actionPressed : null,
+                {
+                  borderBottomColor: colors.border,
+                  backgroundColor: pressed ? colors.bgSubtle : 'transparent',
+                },
               ]}
             >
               <Ionicons
                 name="folder-open-outline"
                 size={22}
-                color="#0F172A"
+                color={colors.textPrimary}
               />
-              <Text style={styles.actionText}>Mover para outro local</Text>
+              <Text style={[styles.actionText, { color: colors.textPrimary }]}>
+                Mover para outro local
+              </Text>
             </Pressable>
 
             <HoldToDeleteButton
@@ -120,10 +173,15 @@ export function FolderActionsModal({
             onPress={onClose}
             style={({ pressed }) => [
               styles.closeButton,
-              pressed ? styles.actionPressed : null,
+              {
+                backgroundColor: pressed ? colors.bgSubtle : colors.bgInput,
+                borderColor: colors.borderStrong,
+              },
             ]}
           >
-            <Text style={styles.closeText}>Fechar</Text>
+            <Text style={[styles.closeText, { color: colors.textSecondary }]}>
+              Fechar
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -134,7 +192,6 @@ export function FolderActionsModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.48)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
@@ -142,8 +199,8 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
+    borderWidth: 1,
     padding: 20,
     gap: 16,
   },
@@ -156,7 +213,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: '#DBEAFE',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -167,16 +223,12 @@ const styles = StyleSheet.create({
   folderName: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0F172A',
   },
   subfolderCount: {
     fontSize: 13,
-    color: '#64748B',
   },
   timestampsBox: {
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     borderRadius: 12,
     padding: 12,
     gap: 8,
@@ -186,17 +238,14 @@ const styles = StyleSheet.create({
   },
   timestampLabel: {
     fontSize: 12,
-    color: '#64748B',
     fontWeight: '600',
   },
   timestampValue: {
     fontSize: 14,
-    color: '#0F172A',
     fontWeight: '700',
   },
   actionList: {
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     borderRadius: 14,
     overflow: 'hidden',
   },
@@ -207,36 +256,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  actionPressed: {
-    backgroundColor: '#F1F5F9',
-  },
-  actionDangerPressed: {
-    backgroundColor: '#FEF2F2',
   },
   actionText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#0F172A',
-  },
-  actionDangerText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#DC2626',
   },
   closeButton: {
     minHeight: 50,
     borderRadius: 12,
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#334155',
   },
 });

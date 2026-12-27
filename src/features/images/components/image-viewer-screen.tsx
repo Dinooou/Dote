@@ -97,6 +97,7 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
   const { subscribeToRemoteUpdates } = useSync();
   const {
     smoothStrokeEnabled,
+    colors,
     toolbarDockEdge,
     toolbarItemOrder,
     setToolbarDockEdge,
@@ -827,7 +828,12 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
             <View
               style={[
                 styles.saveStatusPill,
-                saveStatus === 'error' ? styles.saveStatusPillError : null,
+                {
+                  backgroundColor:
+                    saveStatus === 'error'
+                      ? colors.dangerBg
+                      : colors.accentSoft,
+                },
               ]}
             >
               <Ionicons
@@ -839,12 +845,19 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
                       : 'checkmark-circle-outline'
                 }
                 size={13}
-                color={saveStatus === 'error' ? '#B91C1C' : '#4F46E5'}
+                color={
+                  saveStatus === 'error' ? colors.dangerText : colors.accentText
+                }
               />
               <Text
                 style={[
                   styles.saveStatusText,
-                  saveStatus === 'error' ? styles.saveStatusTextError : null,
+                  {
+                    color:
+                      saveStatus === 'error'
+                        ? colors.dangerText
+                        : colors.accentText,
+                  },
                 ]}
               >
                 {savePillText}
@@ -858,31 +871,54 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
             onPress={() => setIsLayersOpen(true)}
             style={({ pressed }) => [
               styles.headerLayerPill,
+              {
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.accentBorder,
+              },
               pressed ? styles.headerPillPressed : null,
             ]}
           >
-            <Ionicons name="layers-outline" size={14} color="#4F46E5" />
-            <Text numberOfLines={1} style={styles.headerLayerPillText}>
+            <Ionicons
+              name="layers-outline"
+              size={14}
+              color={colors.accentText}
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.headerLayerPillText,
+                { color: colors.accentText },
+              ]}
+            >
               {activeLayer?.name ?? 'Camada 1'}
             </Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Configurações (Traço suave)"
+            accessibilityLabel="Configurações (Tema e Traço suave)"
             onPress={() => setIsSettingsOpen((prev) => !prev)}
             style={({ pressed }) => [
               styles.headerRoundBtn,
-              smoothStrokeEnabled || isSettingsOpen
-                ? styles.headerRoundBtnActive
-                : null,
+              {
+                backgroundColor:
+                  smoothStrokeEnabled || isSettingsOpen
+                    ? colors.accentSoft
+                    : colors.bgInput,
+                borderColor:
+                  smoothStrokeEnabled || isSettingsOpen
+                    ? colors.accentBorder
+                    : colors.border,
+              },
               pressed ? styles.headerPillPressed : null,
             ]}
           >
             <Ionicons
               name={smoothStrokeEnabled ? 'sparkles' : 'settings-outline'}
               size={17}
-              color={smoothStrokeEnabled ? '#4F46E5' : '#334155'}
+              color={
+                smoothStrokeEnabled ? colors.accentText : colors.textSecondary
+              }
             />
           </Pressable>
 
@@ -892,16 +928,25 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
             onPress={() => setIsActionsOpen(true)}
             style={({ pressed }) => [
               styles.headerRoundBtn,
+              {
+                backgroundColor: colors.bgInput,
+                borderColor: colors.border,
+              },
               pressed ? styles.headerPillPressed : null,
             ]}
           >
-            <Ionicons name="ellipsis-horizontal" size={18} color="#334155" />
+            <Ionicons
+              name="ellipsis-horizontal"
+              size={18}
+              color={colors.textSecondary}
+            />
           </Pressable>
         </View>
       ),
     });
   }, [
     activeLayer?.name,
+    colors,
     image,
     isSettingsOpen,
     navigation,
@@ -975,18 +1020,22 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
 
   if (isLoading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#4F46E5" />
-        <Text style={styles.loadingText}>Abrindo estúdio de anotação...</Text>
+      <View style={[styles.centered, { backgroundColor: colors.bgScreen }]}>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={[styles.loadingText, { color: colors.textMuted }]}>
+          Abrindo estúdio de anotação...
+        </Text>
       </View>
     );
   }
 
   if (!image) {
     return (
-      <View style={styles.centered}>
-        <Ionicons name="image-outline" size={44} color="#64748B" />
-        <Text style={styles.emptyTitle}>Imagem não encontrada</Text>
+      <View style={[styles.centered, { backgroundColor: colors.bgScreen }]}>
+        <Ionicons name="image-outline" size={44} color={colors.textMuted} />
+        <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+          Imagem não encontrada
+        </Text>
         <PrimaryButton
           title="Voltar"
           onPress={() => {
@@ -1014,10 +1063,24 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
       : null;
 
   return (
-    <View onLayout={handleWorkspaceLayout} style={styles.screen}>
+    <View
+      onLayout={handleWorkspaceLayout}
+      style={[styles.screen, { backgroundColor: colors.bgStudio }]}
+    >
       {errorMessage ? (
-        <View accessibilityRole="alert" style={styles.errorFloatingBanner}>
-          <Text style={styles.errorText}>{errorMessage}</Text>
+        <View
+          accessibilityRole="alert"
+          style={[
+            styles.errorFloatingBanner,
+            {
+              backgroundColor: colors.dangerBg,
+              borderColor: colors.dangerBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.errorText, { color: colors.dangerText }]}>
+            {errorMessage}
+          </Text>
         </View>
       ) : null}
 
@@ -1051,8 +1114,8 @@ export function ImageViewerScreen({ imageId }: ImageViewerScreenProps) {
             onDeleteOverlay={handleDeleteOverlay}
           />
         ) : (
-          <View style={styles.centered}>
-            <Text style={styles.loadingText}>
+          <View style={[styles.centered, { backgroundColor: colors.bgStudio }]}>
+            <Text style={[styles.loadingText, { color: colors.textMuted }]}>
               Arquivo de imagem indisponível.
             </Text>
           </View>

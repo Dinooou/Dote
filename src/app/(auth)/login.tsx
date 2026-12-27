@@ -12,11 +12,13 @@ import { Link } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { APP_META } from '@/config/app-meta';
 import { useAuth } from '@/features/auth/auth-context';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { TextField } from '@/shared/ui/text-field';
 
 export default function LoginScreen() {
   const { signIn, isEnvConfigured, missingEnvVars } = useAuth();
+  const { colors } = usePreferences();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -40,7 +42,9 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.bgScreen }]}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
@@ -49,10 +53,20 @@ export default function LoginScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.card}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.header}>
-              <Text style={styles.appName}>{APP_META.name}</Text>
-              <Text style={styles.subtitle}>
+              <Text style={[styles.appName, { color: colors.textPrimary }]}>
+                {APP_META.name}
+              </Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
                 Entre na sua conta para acessar seus cadernos e marcações.
               </Text>
             </View>
@@ -67,8 +81,19 @@ export default function LoginScreen() {
             ) : null}
 
             {errorMessage ? (
-              <View accessibilityRole="alert" style={styles.errorBox}>
-                <Text style={styles.errorText}>{errorMessage}</Text>
+              <View
+                accessibilityRole="alert"
+                style={[
+                  styles.errorBox,
+                  {
+                    backgroundColor: colors.dangerBg,
+                    borderColor: colors.dangerBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.errorText, { color: colors.dangerText }]}>
+                  {errorMessage}
+                </Text>
               </View>
             ) : null}
 
@@ -117,13 +142,24 @@ export default function LoginScreen() {
             </View>
 
             <View style={styles.footer}>
-              <Text style={styles.footerText}>Ainda não tem uma conta?</Text>
+              <Text
+                style={[styles.footerText, { color: colors.textSecondary }]}
+              >
+                Ainda não tem uma conta?
+              </Text>
               <Link href="/register" asChild>
                 <Pressable
                   accessibilityRole="link"
                   style={styles.footerLinkButton}
                 >
-                  <Text style={styles.footerLinkText}>Criar conta</Text>
+                  <Text
+                    style={[
+                      styles.footerLinkText,
+                      { color: colors.accentText },
+                    ]}
+                  >
+                    Criar conta
+                  </Text>
                 </Pressable>
               </Link>
             </View>
@@ -137,7 +173,6 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
   },
   flex: {
     flex: 1,
@@ -151,11 +186,9 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     gap: 20,
   },
   header: {
@@ -164,12 +197,10 @@ const styles = StyleSheet.create({
   appName: {
     fontSize: 30,
     fontWeight: '800',
-    color: '#0F172A',
   },
   subtitle: {
     fontSize: 15,
     lineHeight: 22,
-    color: '#475569',
   },
   form: {
     gap: 16,
@@ -190,8 +221,6 @@ const styles = StyleSheet.create({
     color: '#92400E',
   },
   errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
@@ -199,7 +228,6 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#B91C1C',
     fontWeight: '500',
   },
   footer: {
@@ -211,7 +239,6 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 14,
-    color: '#475569',
   },
   footerLinkButton: {
     minHeight: 48,
@@ -222,6 +249,5 @@ const styles = StyleSheet.create({
   footerLinkText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D4ED8',
   },
 });

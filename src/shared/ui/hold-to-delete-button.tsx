@@ -10,6 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export interface HoldToDeleteButtonProps {
   /** Texto exibido na variante 'row' (ex.: 'Excluir pasta') */
@@ -39,6 +40,7 @@ export function HoldToDeleteButton({
   style,
   onConfirmDelete,
 }: HoldToDeleteButtonProps) {
+  const { isDark, colors } = usePreferences();
   const progressAnim = useRef(new Animated.Value(0)).current;
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -143,20 +145,40 @@ export function HoldToDeleteButton({
         onPressOut={handlePressOut}
         style={[
           styles.iconBtnBase,
-          isHolding ? styles.iconBtnHolding : null,
+          isHolding
+            ? {
+                backgroundColor: isDark
+                  ? 'rgba(225, 29, 72, 0.25)'
+                  : '#FFE4E6',
+              }
+            : null,
           disabled ? styles.disabled : null,
           style,
         ]}
       >
         <Animated.View
           pointerEvents="none"
-          style={[styles.darkerProgressFillIcon, { width: fillWidth }]}
+          style={[
+            styles.darkerProgressFillIcon,
+            {
+              width: fillWidth,
+              backgroundColor: isDark
+                ? 'rgba(244, 63, 94, 0.44)'
+                : 'rgba(159, 18, 57, 0.34)',
+            },
+          ]}
         />
         <Ionicons
           name="trash-outline"
           size={iconSize ?? 16}
           color={
-            disabled ? '#CBD5E1' : isHolding ? '#881337' : '#E11D48'
+            disabled
+              ? colors.textMuted
+              : isHolding
+                ? isDark
+                  ? '#FFE4E6'
+                  : '#881337'
+                : colors.dangerText
           }
         />
       </Pressable>
@@ -174,7 +196,13 @@ export function HoldToDeleteButton({
       onPressOut={handlePressOut}
       style={[
         styles.rowBase,
-        isHolding ? styles.rowHolding : null,
+        {
+          backgroundColor: isHolding
+            ? isDark
+              ? 'rgba(225, 29, 72, 0.24)'
+              : '#FFE4E6'
+            : colors.dangerBg,
+        },
         disabled ? styles.disabled : null,
         style,
       ]}
@@ -182,25 +210,50 @@ export function HoldToDeleteButton({
       {/* Camada de preenchimento em tom mais escuro durante os 2 segundos */}
       <Animated.View
         pointerEvents="none"
-        style={[styles.darkerProgressFillRow, { width: fillWidth }]}
+        style={[
+          styles.darkerProgressFillRow,
+          {
+            width: fillWidth,
+            backgroundColor: isDark
+              ? 'rgba(136, 19, 55, 0.65)'
+              : 'rgba(159, 18, 57, 0.24)',
+          },
+        ]}
       />
 
       <View style={styles.rowContent}>
         <Ionicons
           name="trash-outline"
           size={iconSize ?? 22}
-          color={isHolding ? '#881337' : '#DC2626'}
+          color={
+            isHolding
+              ? isDark
+                ? '#FFE4E6'
+                : '#881337'
+              : colors.dangerText
+          }
         />
         <View style={styles.rowTextCol}>
           <Text
             style={[
               styles.rowLabel,
-              isHolding ? styles.rowLabelHolding : null,
+              {
+                color: isHolding
+                  ? isDark
+                    ? '#FFE4E6'
+                    : '#881337'
+                  : colors.dangerText,
+              },
             ]}
           >
             {isHolding ? 'Segurando para excluir...' : label}
           </Text>
-          <Text style={styles.rowSubHint}>
+          <Text
+            style={[
+              styles.rowSubHint,
+              { color: isDark ? '#FDA4AF' : '#BE123C' },
+            ]}
+          >
             {showShortTapHint
               ? 'Continue segurando por 2 segundos para confirmar'
               : 'Segure por 2s para excluir'}
@@ -216,20 +269,15 @@ const styles = StyleSheet.create({
     minHeight: 58,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: '#FFF1F2',
     position: 'relative',
     overflow: 'hidden',
     justifyContent: 'center',
-  },
-  rowHolding: {
-    backgroundColor: '#FFE4E6',
   },
   darkerProgressFillRow: {
     position: 'absolute',
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: 'rgba(159, 18, 57, 0.24)',
   },
   rowContent: {
     flexDirection: 'row',
@@ -244,15 +292,10 @@ const styles = StyleSheet.create({
   rowLabel: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#DC2626',
-  },
-  rowLabelHolding: {
-    color: '#881337',
   },
   rowSubHint: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: '#BE123C',
   },
   iconBtnBase: {
     width: 32,
@@ -263,15 +306,11 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
   },
-  iconBtnHolding: {
-    backgroundColor: '#FFE4E6',
-  },
   darkerProgressFillIcon: {
     position: 'absolute',
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: 'rgba(159, 18, 57, 0.34)',
   },
   disabled: {
     opacity: 0.45,

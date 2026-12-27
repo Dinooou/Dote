@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
 } from 'react-native';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger';
 
@@ -27,6 +28,7 @@ export function PrimaryButton({
   isLoading = false,
   disabled = false,
 }: PrimaryButtonProps) {
+  const { colors } = usePreferences();
   const isDisabled = disabled || isLoading;
 
   return (
@@ -37,8 +39,18 @@ export function PrimaryButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
-        variant === 'primary' ? styles.primary : null,
-        variant === 'secondary' ? styles.secondary : null,
+        variant === 'primary'
+          ? [styles.primary, { backgroundColor: colors.accent }]
+          : null,
+        variant === 'secondary'
+          ? [
+              styles.secondary,
+              {
+                backgroundColor: colors.bgSubtle,
+                borderColor: colors.border,
+              },
+            ]
+          : null,
         variant === 'danger' ? styles.danger : null,
         pressed && !isDisabled ? styles.pressed : null,
         isDisabled ? styles.disabled : null,
@@ -46,13 +58,15 @@ export function PrimaryButton({
     >
       {isLoading ? (
         <ActivityIndicator
-          color={variant === 'secondary' ? '#1E293B' : '#FFFFFF'}
+          color={variant === 'secondary' ? colors.textPrimary : '#FFFFFF'}
         />
       ) : (
         <Text
           style={[
             styles.textBase,
-            variant === 'secondary' ? styles.textSecondary : styles.textSolid,
+            variant === 'secondary'
+              ? { color: colors.textPrimary }
+              : styles.textSolid,
           ]}
         >
           {title}
@@ -72,7 +86,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   primary: {
-    backgroundColor: '#4F46E5',
     shadowColor: '#4F46E5',
     shadowOpacity: 0.24,
     shadowRadius: 8,
@@ -80,9 +93,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   secondary: {
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   danger: {
     backgroundColor: '#E11D48',
@@ -99,8 +110,5 @@ const styles = StyleSheet.create({
   },
   textSolid: {
     color: '#FFFFFF',
-  },
-  textSecondary: {
-    color: '#1E293B',
   },
 });

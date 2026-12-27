@@ -9,7 +9,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: appMeta.scheme,
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'automatic',
   ios: {
     ...config.ios,
     supportsTablet: true,

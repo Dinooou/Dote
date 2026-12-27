@@ -12,12 +12,14 @@ import { Link, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { APP_META } from '@/config/app-meta';
 import { useAuth } from '@/features/auth/auth-context';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 import { TextField } from '@/shared/ui/text-field';
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { signUp, isEnvConfigured } = useAuth();
+  const { colors } = usePreferences();
 
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -56,7 +58,9 @@ export default function RegisterScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.bgScreen }]}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
@@ -65,14 +69,29 @@ export default function RegisterScreen() {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.card}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             {isPendingEmailConfirm ? (
               <View style={styles.confirmationBox}>
-                <Text style={styles.appName}>Verifique seu e-mail</Text>
-                <Text style={styles.subtitle}>
+                <Text style={[styles.appName, { color: colors.textPrimary }]}>
+                  Verifique seu e-mail
+                </Text>
+                <Text
+                  style={[styles.subtitle, { color: colors.textSecondary }]}
+                >
                   Criamos sua conta no {APP_META.name}! Enviamos um link de
-                  confirmação para <Text style={styles.bold}>{email.trim()}</Text>.
-                  Após confirmar o e-mail, volte e faça login.
+                  confirmação para{' '}
+                  <Text style={[styles.bold, { color: colors.textPrimary }]}>
+                    {email.trim()}
+                  </Text>
+                  . Após confirmar o e-mail, volte e faça login.
                 </Text>
                 <PrimaryButton
                   title="Ir para o login"
@@ -84,16 +103,33 @@ export default function RegisterScreen() {
             ) : (
               <>
                 <View style={styles.header}>
-                  <Text style={styles.appName}>Criar conta</Text>
-                  <Text style={styles.subtitle}>
+                  <Text style={[styles.appName, { color: colors.textPrimary }]}>
+                    Criar conta
+                  </Text>
+                  <Text
+                    style={[styles.subtitle, { color: colors.textSecondary }]}
+                  >
                     Cadastre-se no {APP_META.name} para organizar suas pastas e
                     anotações de estudo.
                   </Text>
                 </View>
 
                 {errorMessage ? (
-                  <View accessibilityRole="alert" style={styles.errorBox}>
-                    <Text style={styles.errorText}>{errorMessage}</Text>
+                  <View
+                    accessibilityRole="alert"
+                    style={[
+                      styles.errorBox,
+                      {
+                        backgroundColor: colors.dangerBg,
+                        borderColor: colors.dangerBorder,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[styles.errorText, { color: colors.dangerText }]}
+                    >
+                      {errorMessage}
+                    </Text>
                   </View>
                 ) : null}
 
@@ -168,13 +204,24 @@ export default function RegisterScreen() {
                 </View>
 
                 <View style={styles.footer}>
-                  <Text style={styles.footerText}>Já possui uma conta?</Text>
+                  <Text
+                    style={[styles.footerText, { color: colors.textSecondary }]}
+                  >
+                    Já possui uma conta?
+                  </Text>
                   <Link href="/login" asChild>
                     <Pressable
                       accessibilityRole="link"
                       style={styles.footerLinkButton}
                     >
-                      <Text style={styles.footerLinkText}>Fazer login</Text>
+                      <Text
+                        style={[
+                          styles.footerLinkText,
+                          { color: colors.accentText },
+                        ]}
+                      >
+                        Fazer login
+                      </Text>
                     </Pressable>
                   </Link>
                 </View>
@@ -190,7 +237,6 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
   },
   flex: {
     flex: 1,
@@ -204,11 +250,9 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 440,
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     gap: 20,
   },
   confirmationBox: {
@@ -220,16 +264,13 @@ const styles = StyleSheet.create({
   appName: {
     fontSize: 28,
     fontWeight: '800',
-    color: '#0F172A',
   },
   subtitle: {
     fontSize: 15,
     lineHeight: 22,
-    color: '#475569',
   },
   bold: {
     fontWeight: '700',
-    color: '#0F172A',
   },
   form: {
     gap: 16,
@@ -238,8 +279,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   errorBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
@@ -247,7 +286,6 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#B91C1C',
     fontWeight: '500',
   },
   footer: {
@@ -259,7 +297,6 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 14,
-    color: '#475569',
   },
   footerLinkButton: {
     minHeight: 48,
@@ -270,6 +307,5 @@ const styles = StyleSheet.create({
   footerLinkText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1D4ED8',
   },
 });

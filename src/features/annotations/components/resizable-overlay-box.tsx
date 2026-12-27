@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 
 export type ResizeHandleDirection =
@@ -120,6 +121,7 @@ export function ResizableOverlayBox({
   onCommitGeometry,
   children,
 }: ResizableOverlayBoxProps) {
+  const { colors } = usePreferences();
   const safeScale = Math.max(0.05, totalScale);
 
   const measuredScreenHeightRef = useRef<number>(
@@ -427,6 +429,10 @@ export function ResizableOverlayBox({
         <View
           style={[
             styles.quickActionPill,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
             showQuickPillBelow
               ? styles.quickActionPillBelow
               : styles.quickActionPillAbove,
@@ -446,7 +452,7 @@ export function ResizableOverlayBox({
             <Ionicons
               name={isEditingInline ? 'checkmark' : 'create-outline'}
               size={15}
-              color={isEditingInline ? '#FFFFFF' : '#334155'}
+              color={isEditingInline ? '#FFFFFF' : colors.textSecondary}
             />
           </Pressable>
 
@@ -456,7 +462,11 @@ export function ResizableOverlayBox({
             onPress={onBringForward}
             style={styles.quickIconBtn}
           >
-            <Ionicons name="arrow-up-outline" size={15} color="#334155" />
+            <Ionicons
+              name="arrow-up-outline"
+              size={15}
+              color={colors.textSecondary}
+            />
           </Pressable>
 
           <Pressable
@@ -465,7 +475,11 @@ export function ResizableOverlayBox({
             onPress={onSendBackward}
             style={styles.quickIconBtn}
           >
-            <Ionicons name="arrow-down-outline" size={15} color="#334155" />
+            <Ionicons
+              name="arrow-down-outline"
+              size={15}
+              color={colors.textSecondary}
+            />
           </Pressable>
 
           <Pressable
@@ -474,7 +488,11 @@ export function ResizableOverlayBox({
             onPress={onDuplicate}
             style={styles.quickIconBtn}
           >
-            <Ionicons name="copy-outline" size={15} color="#334155" />
+            <Ionicons
+              name="copy-outline"
+              size={15}
+              color={colors.textSecondary}
+            />
           </Pressable>
 
           <HoldToDeleteButton

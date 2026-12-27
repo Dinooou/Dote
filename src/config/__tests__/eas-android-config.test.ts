@@ -38,7 +38,7 @@ describe('Fase 8 — Configuração de Geração de APK Android via EAS Build (R
 
     expect(resolved.name).toBe(APP_META.name);
     expect(resolved.android?.package).toBe(APP_META.androidPackage);
-    expect(resolved.userInterfaceStyle).toBe('light');
+    expect(resolved.userInterfaceStyle).toBe('automatic');
     expect(resolved.android?.blockedPermissions).toContain(
       'android.permission.RECORD_AUDIO',
     );
