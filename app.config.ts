@@ -9,19 +9,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: appMeta.scheme,
-  userInterfaceStyle: 'automatic',
+  userInterfaceStyle: 'light',
   ios: {
+    ...config.ios,
     supportsTablet: true,
     bundleIdentifier: appMeta.iosBundleIdentifier,
   },
   android: {
+    ...config.android,
     package: appMeta.androidPackage,
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
+      backgroundColor: '#EEF2FF',
       foregroundImage: './assets/images/android-icon-foreground.png',
       backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
+    blockedPermissions: ['android.permission.RECORD_AUDIO'],
     predictiveBackGestureEnabled: false,
   },
   web: {
@@ -46,7 +49,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#1E3A8A',
+        backgroundColor: '#EEF2FF',
         image: './assets/images/splash-icon.png',
         imageWidth: 76,
       },
@@ -54,5 +57,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ],
   experiments: {
     typedRoutes: true,
+  },
+  extra: {
+    ...config.extra,
   },
 });
