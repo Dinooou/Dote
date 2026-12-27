@@ -2,6 +2,7 @@
   "name": "Dote",
   "slug": "dote",
   "scheme": "dote",
+  "webUrl": "https://dote-psi.vercel.app",
   "androidPackage": "com.dinooou.dote",
   "iosBundleIdentifier": "com.dinooou.dote",
   "tagline": "Organização de cadernos e marcações de estudo para universitários.",

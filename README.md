@@ -85,6 +85,9 @@ O repositório já inclui o arquivo declarativo [`vercel.json`](./vercel.json) p
    - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
    *(Nunca adicione a chave `service_role` na Vercel).*
 3. Clique em **Deploy**: a Vercel detectará automaticamente o `vercel.json`, executará `npm run build:web` e publicará o site com HTTPS automático (e URLs de *Preview* automáticas a cada novo Pull Request).
+4. No painel do **Supabase**, acesse **Authentication → URL Configuration**:
+   - Defina **Site URL** como a URL pública da Vercel (ex.: `https://dote-psi.vercel.app`) em vez do padrão `http://localhost:3000`;
+   - Em **Redirect URLs**, adicione `https://dote-psi.vercel.app/**` para que links de confirmação de e-mail levem o usuário diretamente ao aplicativo publicado.
 
 ---
 

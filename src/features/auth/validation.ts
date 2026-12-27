@@ -5,6 +5,8 @@
  * e mensagens consistentes em português do Brasil.
  */
 
+import { APP_META } from '@/config/app-meta';
+
 export interface LoginFormInput {
   email: string;
   password: string;
@@ -41,6 +43,19 @@ const MAX_DISPLAY_NAME_LENGTH = 120;
 
 export function normalizeEmail(rawEmail: string): string {
   return rawEmail.trim().toLowerCase();
+}
+
+/**
+ * Determina a URL HTTPS pública para onde o link de confirmação de e-mail do Supabase
+ * deve redirecionar o usuário (nunca enviando para `http://localhost` inacessível).
+ */
+export function resolveEmailConfirmationRedirectUrl(
+  browserOrigin?: string | null,
+): string {
+  if (browserOrigin && browserOrigin.startsWith('https://')) {
+    return browserOrigin;
+  }
+  return APP_META.webUrl;
 }
 
 export function validateLoginInput(

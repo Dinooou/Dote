@@ -1,6 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
+import { APP_META } from '@/config/app-meta';
 import { mapAuthErrorToMessage } from '../auth-errors';
-import { validateLoginInput, validateRegisterInput } from '../validation';
+import {
+  resolveEmailConfirmationRedirectUrl,
+  validateLoginInput,
+  validateRegisterInput,
+} from '../validation';
 
 describe('Validação de formulários de autenticação (validation.ts)', () => {
   it('normaliza e-mail e aceita credenciais válidas no login', () => {
@@ -66,6 +71,16 @@ describe('Validação de formulários de autenticação (validation.ts)', () => 
       email: 'ana@ufam.edu.br',
       password: '123456',
     });
+  });
+
+  it('redireciona confirmação de e-mail sempre para URL HTTPS pública e nunca para localhost', () => {
+    expect(resolveEmailConfirmationRedirectUrl('http://localhost:8081')).toBe(
+      APP_META.webUrl,
+    );
+    expect(resolveEmailConfirmationRedirectUrl(null)).toBe(APP_META.webUrl);
+    expect(
+      resolveEmailConfirmationRedirectUrl('https://dote-psi.vercel.app'),
+    ).toBe('https://dote-psi.vercel.app');
   });
 });
 
