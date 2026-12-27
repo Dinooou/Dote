@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import type { AnnotationLayer } from '@/core/supabase/database.types';
 import type { ToolbarDockEdge } from '@/features/annotations/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { NumericSliderRow } from '@/shared/ui/numeric-slider-row';
 import { PrimaryButton } from '@/shared/ui/primary-button';
@@ -31,7 +32,7 @@ export interface LayersPanelModalProps {
 }
 
 /**
- * Painel de Camadas (Layers) estilo Sketchbook em tema claro:
+ * Painel de Camadas (Layers) estilo Sketchbook com tema dinâmico:
  * Exibe as camadas do topo (frente) para a base (fundo), permitindo adicionar,
  * selecionar, mostrar/ocultar, ajustar opacidade individual (0%..100%),
  * reordenar, renomear e excluir.
@@ -50,6 +51,7 @@ export function LayersPanelModal({
   onMoveLayerOrder,
   onDeleteLayer,
 }: LayersPanelModalProps) {
+  const { colors } = usePreferences();
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState<string>('');
 
@@ -85,11 +87,21 @@ export function LayersPanelModal({
         ]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.headerRow}>
-            <View>
-              <Text style={styles.title}>Camadas ({layers.length})</Text>
-              <Text style={styles.subtitle}>
+            <View style={styles.headerTexts}>
+              <Text style={[styles.title, { color: colors.textPrimary }]}>
+                Camadas ({layers.length})
+              </Text>
+              <Text style={[styles.subtitle, { color: colors.textMuted }]}>
                 Novos traços e a borracha atuam na camada ativa.
               </Text>
             </View>
@@ -100,6 +112,7 @@ export function LayersPanelModal({
               onPress={onAddLayer}
               style={({ pressed }) => [
                 styles.addBtn,
+                { backgroundColor: colors.accent },
                 pressed ? styles.addBtnPressed : null,
               ]}
             >
@@ -109,7 +122,15 @@ export function LayersPanelModal({
           </View>
 
           {activeLayer ? (
-            <View style={styles.opacityBox}>
+            <View
+              style={[
+                styles.opacityBox,
+                {
+                  backgroundColor: colors.bgInput,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
               <NumericSliderRow
                 label={`Opacidade de "${activeLayer.name}"`}
                 value={Math.round(activeLayer.opacity * 100)}
@@ -127,7 +148,7 @@ export function LayersPanelModal({
           <FlatList
             data={displayLayers}
             keyExtractor={(item) => item.id}
-            style={styles.list}
+            style={[styles.list, { borderColor: colors.border }]}
             renderItem={({ item, index }) => {
               const isSelected = item.id === activeLayerId;
               const isTopmost = index === 0;
@@ -138,7 +159,12 @@ export function LayersPanelModal({
                 <View
                   style={[
                     styles.layerRow,
-                    isSelected ? styles.layerRowActive : null,
+                    {
+                      borderBottomColor: colors.border,
+                      backgroundColor: isSelected
+                        ? colors.accentSoft
+                        : 'transparent',
+                    },
                   ]}
                 >
                   <Pressable
@@ -152,7 +178,9 @@ export function LayersPanelModal({
                     <Ionicons
                       name={item.visible ? 'eye-outline' : 'eye-off-outline'}
                       size={21}
-                      color={item.visible ? '#1E293B' : '#94A3B8'}
+                      color={
+                        item.visible ? colors.textPrimary : colors.textMuted
+                      }
                     />
                   </Pressable>
 
@@ -169,14 +197,32 @@ export function LayersPanelModal({
                         onSubmitEditing={() => commitRename(item.id)}
                         autoFocus
                         maxLength={60}
-                        style={styles.renameInput}
+                        style={[
+                          styles.renameInput,
+                          {
+                            backgroundColor: colors.bgSurface,
+                            borderColor: colors.accent,
+                            color: colors.textPrimary,
+                          },
+                        ]}
                       />
                     ) : (
                       <>
-                        <Text numberOfLines={1} style={styles.layerName}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.layerName,
+                            { color: colors.textPrimary },
+                          ]}
+                        >
                           {item.name}
                         </Text>
-                        <Text style={styles.layerMeta}>
+                        <Text
+                          style={[
+                            styles.layerMeta,
+                            { color: colors.textMuted },
+                          ]}
+                        >
                           {isSelected ? 'Camada ativa · ' : ''}
                           {Math.round(item.opacity * 100)}% opacidade
                         </Text>
@@ -197,7 +243,7 @@ export function LayersPanelModal({
                       <Ionicons
                         name="pencil-outline"
                         size={17}
-                        color="#475569"
+                        color={colors.textSecondary}
                       />
                     </Pressable>
 
@@ -211,7 +257,9 @@ export function LayersPanelModal({
                       <Ionicons
                         name="arrow-up"
                         size={17}
-                        color={isTopmost ? '#CBD5E1' : '#475569'}
+                        color={
+                          isTopmost ? colors.border : colors.textSecondary
+                        }
                       />
                     </Pressable>
 
@@ -225,7 +273,9 @@ export function LayersPanelModal({
                       <Ionicons
                         name="arrow-down"
                         size={17}
-                        color={isBottommost ? '#CBD5E1' : '#475569'}
+                        color={
+                          isBottommost ? colors.border : colors.textSecondary
+                        }
                       />
                     </Pressable>
 
@@ -257,7 +307,7 @@ export function LayersPanelModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.08)',
+    backgroundColor: 'rgba(2, 6, 23, 0.14)',
     padding: 16,
   },
   anchorBottom: {
@@ -284,14 +334,12 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     maxHeight: '78%',
-    backgroundColor: '#FFFFFF',
     borderRadius: 22,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#1E1B4B',
-    shadowOpacity: 0.16,
+    shadowColor: '#020617',
+    shadowOpacity: 0.24,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
     elevation: 12,
@@ -302,20 +350,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  headerTexts: {
+    flex: 1,
+  },
   title: {
     fontSize: 19,
     fontWeight: '800',
-    color: '#0F172A',
   },
   subtitle: {
     fontSize: 12,
-    color: '#64748B',
   },
   addBtn: {
     minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: '#1D4ED8',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -329,16 +377,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   opacityBox: {
-    backgroundColor: '#F8FAFC',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     padding: 12,
   },
   list: {
     maxHeight: 280,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     borderRadius: 14,
   },
   layerRow: {
@@ -348,11 +393,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
     gap: 6,
-  },
-  layerRowActive: {
-    backgroundColor: '#EFF6FF',
   },
   iconBtn: {
     width: 42,
@@ -369,22 +410,17 @@ const styles = StyleSheet.create({
   layerName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F172A',
   },
   layerMeta: {
     fontSize: 12,
-    color: '#64748B',
   },
   renameInput: {
     height: 36,
     borderWidth: 1,
-    borderColor: '#1D4ED8',
     borderRadius: 8,
-    backgroundColor: '#FFFFFF',
     paddingHorizontal: 8,
     fontSize: 14,
     fontWeight: '600',
-    color: '#0F172A',
   },
   rowActions: {
     flexDirection: 'row',

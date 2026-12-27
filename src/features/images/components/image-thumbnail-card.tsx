@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import type { ImageListItem } from '@/features/images/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { formatLastModifiedLabel } from '@/shared/utils/relative-time';
 
 export interface ImageThumbnailCardProps {
@@ -18,10 +19,19 @@ export function ImageThumbnailCard({
   onOpen,
   onOpenActions,
 }: ImageThumbnailCardProps) {
+  const { colors } = usePreferences();
   const updatedLabel = formatLastModifiedLabel(item.effectiveUpdatedAt, now);
 
   return (
-    <View style={styles.card}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.bgSurface,
+          borderColor: colors.border,
+        },
+      ]}
+    >
       {/* Área clicável principal (irmã do botão de menu, evitando <button> aninhado na Web) */}
       <Pressable
         accessibilityRole="button"
@@ -35,7 +45,9 @@ export function ImageThumbnailCard({
           pressed ? styles.cardPressed : null,
         ]}
       >
-        <View style={styles.thumbFrame}>
+        <View
+          style={[styles.thumbFrame, { backgroundColor: colors.bgSubtle }]}
+        >
           {item.thumbnailUrl ? (
             <Image
               source={{ uri: item.thumbnailUrl }}
@@ -45,16 +57,26 @@ export function ImageThumbnailCard({
             />
           ) : (
             <View style={styles.thumbPlaceholder}>
-              <Ionicons name="image-outline" size={32} color="#94A3B8" />
+              <Ionicons
+                name="image-outline"
+                size={32}
+                color={colors.textMuted}
+              />
             </View>
           )}
         </View>
 
         <View style={styles.metaBox}>
-          <Text numberOfLines={1} style={styles.nameText}>
+          <Text
+            numberOfLines={1}
+            style={[styles.nameText, { color: colors.textPrimary }]}
+          >
             {item.name}
           </Text>
-          <Text numberOfLines={2} style={styles.updatedText}>
+          <Text
+            numberOfLines={2}
+            style={[styles.updatedText, { color: colors.textMuted }]}
+          >
             {updatedLabel}
           </Text>
         </View>
@@ -79,10 +101,8 @@ export function ImageThumbnailCard({
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -95,7 +115,6 @@ const styles = StyleSheet.create({
   thumbFrame: {
     width: '100%',
     aspectRatio: 4 / 3,
-    backgroundColor: '#E2E8F0',
   },
   thumbImage: {
     width: '100%',
@@ -128,11 +147,9 @@ const styles = StyleSheet.create({
   nameText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
   },
   updatedText: {
     fontSize: 12,
     lineHeight: 16,
-    color: '#64748B',
   },
 });

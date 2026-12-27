@@ -20,6 +20,7 @@ import {
   TEXT_PRESET_CONFIG,
   type ToolbarDockEdge,
 } from '@/features/annotations/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { HoldToDeleteButton } from '@/shared/ui/hold-to-delete-button';
 import { NumericSliderRow } from '@/shared/ui/numeric-slider-row';
 
@@ -65,6 +66,7 @@ export function OverlayInspectorBar({
   onDelete,
   onCloseSelection,
 }: OverlayInspectorBarProps) {
+  const { colors } = usePreferences();
   const [openSubMenu, setOpenSubMenu] = useState<'font' | 'opacity' | null>(
     null,
   );
@@ -102,6 +104,10 @@ export function OverlayInspectorBar({
         <View
           style={[
             styles.subPopoverCard,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
             placeAtBottom ? styles.subPopoverAbove : styles.subPopoverBelow,
           ]}
         >
@@ -117,20 +123,27 @@ export function OverlayInspectorBar({
                 }}
                 style={[
                   styles.fontChoiceBtn,
-                  active ? styles.fontChoiceBtnActive : null,
+                  active ? { backgroundColor: colors.accentSoft } : null,
                 ]}
               >
                 <Text
                   style={[
                     styles.fontChoiceText,
-                    { fontFamily: font.platformFont },
+                    {
+                      fontFamily: font.platformFont,
+                      color: active ? colors.accentText : colors.textPrimary,
+                    },
                     active ? styles.fontChoiceTextActive : null,
                   ]}
                 >
                   {font.label}
                 </Text>
                 {active ? (
-                  <Ionicons name="checkmark" size={15} color="#4F46E5" />
+                  <Ionicons
+                    name="checkmark"
+                    size={15}
+                    color={colors.accentText}
+                  />
                 ) : null}
               </Pressable>
             );
@@ -143,6 +156,10 @@ export function OverlayInspectorBar({
           style={[
             styles.subPopoverCard,
             styles.opacityPopoverWidth,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
             placeAtBottom ? styles.subPopoverAbove : styles.subPopoverBelow,
           ]}
         >
@@ -163,7 +180,15 @@ export function OverlayInspectorBar({
       ) : null}
 
       {/* Pílula Principal Isolada (Estilo Canva) */}
-      <View style={styles.pillShell}>
+      <View
+        style={[
+          styles.pillShell,
+          {
+            backgroundColor: colors.bgFloating,
+            borderColor: colors.border,
+          },
+        ]}
+      >
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -180,26 +205,56 @@ export function OverlayInspectorBar({
                 }
                 style={[
                   styles.dropdownPill,
-                  openSubMenu === 'font' ? styles.dropdownPillActive : null,
+                  {
+                    backgroundColor:
+                      openSubMenu === 'font'
+                        ? colors.accentSoft
+                        : colors.bgInput,
+                    borderColor:
+                      openSubMenu === 'font'
+                        ? colors.accentBorder
+                        : colors.border,
+                  },
                 ]}
               >
-                <Text style={styles.dropdownPillText}>
+                <Text
+                  style={[
+                    styles.dropdownPillText,
+                    { color: colors.textPrimary },
+                  ]}
+                >
                   {FONT_FAMILY_OPTIONS.find(
                     (f) => f.id === selectedText.fontFamily,
                   )?.label ?? 'Padrão'}
                 </Text>
-                <Ionicons name="chevron-down" size={14} color="#475569" />
+                <Ionicons
+                  name="chevron-down"
+                  size={14}
+                  color={colors.textMuted}
+                />
               </Pressable>
 
               {/* Stepper de Tamanho da Fonte [- 54 +] com entrada numérica */}
-              <View style={styles.sizeStepper}>
+              <View
+                style={[
+                  styles.sizeStepper,
+                  {
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Diminuir fonte"
                   onPress={() => changeFontSize(currentFontSize - 2)}
                   style={styles.stepperBtn}
                 >
-                  <Ionicons name="remove" size={15} color="#334155" />
+                  <Ionicons
+                    name="remove"
+                    size={15}
+                    color={colors.textSecondary}
+                  />
                 </Pressable>
                 <TextInput
                   value={String(Math.round(currentFontSize))}
@@ -212,7 +267,7 @@ export function OverlayInspectorBar({
                   keyboardType="numeric"
                   maxLength={3}
                   selectTextOnFocus
-                  style={styles.stepperInput}
+                  style={[styles.stepperInput, { color: colors.textPrimary }]}
                 />
                 <Pressable
                   accessibilityRole="button"
@@ -220,11 +275,13 @@ export function OverlayInspectorBar({
                   onPress={() => changeFontSize(currentFontSize + 2)}
                   style={styles.stepperBtn}
                 >
-                  <Ionicons name="add" size={15} color="#334155" />
+                  <Ionicons name="add" size={15} color={colors.textSecondary} />
                 </Pressable>
               </View>
 
-              <View style={styles.divider} />
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
 
               {/* Cor da Letra (A com barra colorida) */}
               <Pressable
@@ -237,9 +294,16 @@ export function OverlayInspectorBar({
                     onPick: (color) => onUpdateText({ textColor: color }),
                   })
                 }
-                style={styles.iconChip}
+                style={[
+                  styles.iconChip,
+                  { backgroundColor: colors.bgInput },
+                ]}
               >
-                <Text style={styles.letterAIcon}>A</Text>
+                <Text
+                  style={[styles.letterAIcon, { color: colors.textPrimary }]}
+                >
+                  A
+                </Text>
                 <View
                   style={[
                     styles.colorUnderline,
@@ -260,23 +324,47 @@ export function OverlayInspectorBar({
                     onPick: (color) => onUpdateText({ backgroundColor: color }),
                   })
                 }
-                style={styles.colorFillChip}
+                style={[
+                  styles.colorFillChip,
+                  {
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.border,
+                  },
+                ]}
               >
                 <View
                   style={[
                     styles.fillSwatchDot,
+                    { borderColor: colors.borderStrong },
                     selectedText.backgroundColor === 'transparent'
-                      ? styles.fillSwatchTransparent
+                      ? [
+                          styles.fillSwatchTransparent,
+                          { backgroundColor: colors.bgSurface },
+                        ]
                       : { backgroundColor: selectedText.backgroundColor },
                   ]}
                 />
-                <Text style={styles.chipLabelText}>Fundo</Text>
+                <Text
+                  style={[
+                    styles.chipLabelText,
+                    { color: colors.textSecondary },
+                  ]}
+                >
+                  Fundo
+                </Text>
               </Pressable>
 
-              <View style={styles.divider} />
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
 
               {/* Presets T1 / T2 / T3 / Texto */}
-              <View style={styles.presetGroup}>
+              <View
+                style={[
+                  styles.presetGroup,
+                  { backgroundColor: colors.bgSubtle },
+                ]}
+              >
                 {PRESET_SHORT_LABELS.map((p) => {
                   const active = selectedText.preset === p.id;
                   return (
@@ -291,12 +379,22 @@ export function OverlayInspectorBar({
                       }
                       style={[
                         styles.presetMiniBtn,
-                        active ? styles.presetMiniBtnActive : null,
+                        active
+                          ? [
+                              styles.presetMiniBtnActive,
+                              { backgroundColor: colors.bgSurface },
+                            ]
+                          : null,
                       ]}
                     >
                       <Text
                         style={[
                           styles.presetMiniText,
+                          {
+                            color: active
+                              ? colors.accentText
+                              : colors.textMuted,
+                          },
                           active ? styles.presetMiniTextActive : null,
                         ]}
                       >
@@ -331,7 +429,12 @@ export function OverlayInspectorBar({
                       style={[
                         styles.paperDot,
                         { backgroundColor: preset.paper },
-                        active ? styles.paperDotSelected : null,
+                        active
+                          ? [
+                              styles.paperDotSelected,
+                              { borderColor: colors.accent },
+                            ]
+                          : null,
                       ]}
                     />
                   );
@@ -347,17 +450,25 @@ export function OverlayInspectorBar({
                       onPick: (color) => onUpdatePostIt({ paperColor: color }),
                     })
                   }
-                  style={styles.colorFillChip}
+                  style={[
+                    styles.colorFillChip,
+                    {
+                      backgroundColor: colors.bgInput,
+                      borderColor: colors.border,
+                    },
+                  ]}
                 >
                   <Ionicons
                     name="color-palette-outline"
                     size={16}
-                    color="#4F46E5"
+                    color={colors.accentText}
                   />
                 </Pressable>
               </View>
 
-              <View style={styles.divider} />
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
 
               {/* Cor do texto do Post-it */}
               <Pressable
@@ -370,9 +481,13 @@ export function OverlayInspectorBar({
                     onPick: (color) => onUpdatePostIt({ textColor: color }),
                   })
                 }
-                style={styles.iconChip}
+                style={[styles.iconChip, { backgroundColor: colors.bgInput }]}
               >
-                <Text style={styles.letterAIcon}>A</Text>
+                <Text
+                  style={[styles.letterAIcon, { color: colors.textPrimary }]}
+                >
+                  A
+                </Text>
                 <View
                   style={[
                     styles.colorUnderline,
@@ -382,15 +497,32 @@ export function OverlayInspectorBar({
               </Pressable>
 
               {/* Stepper de Fonte do Post-it */}
-              <View style={styles.sizeStepper}>
+              <View
+                style={[
+                  styles.sizeStepper,
+                  {
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => changeFontSize(currentFontSize - 1)}
                   style={styles.stepperBtn}
                 >
-                  <Ionicons name="remove" size={15} color="#334155" />
+                  <Ionicons
+                    name="remove"
+                    size={15}
+                    color={colors.textSecondary}
+                  />
                 </Pressable>
-                <Text style={styles.stepperStaticValue}>
+                <Text
+                  style={[
+                    styles.stepperStaticValue,
+                    { color: colors.textPrimary },
+                  ]}
+                >
                   {Math.round(currentFontSize)}
                 </Text>
                 <Pressable
@@ -398,7 +530,7 @@ export function OverlayInspectorBar({
                   onPress={() => changeFontSize(currentFontSize + 1)}
                   style={styles.stepperBtn}
                 >
-                  <Ionicons name="add" size={15} color="#334155" />
+                  <Ionicons name="add" size={15} color={colors.textSecondary} />
                 </Pressable>
               </View>
 
@@ -413,18 +545,36 @@ export function OverlayInspectorBar({
                 }
                 style={[
                   styles.dropdownPill,
-                  openSubMenu === 'opacity' ? styles.dropdownPillActive : null,
+                  {
+                    backgroundColor:
+                      openSubMenu === 'opacity'
+                        ? colors.accentSoft
+                        : colors.bgInput,
+                    borderColor:
+                      openSubMenu === 'opacity'
+                        ? colors.accentBorder
+                        : colors.border,
+                  },
                 ]}
               >
-                <Ionicons name="contrast-outline" size={15} color="#4F46E5" />
-                <Text style={styles.dropdownPillText}>
+                <Ionicons
+                  name="contrast-outline"
+                  size={15}
+                  color={colors.accentText}
+                />
+                <Text
+                  style={[
+                    styles.dropdownPillText,
+                    { color: colors.textPrimary },
+                  ]}
+                >
                   {Math.round((selectedPostIt.opacity ?? 0.96) * 100)}%
                 </Text>
               </Pressable>
             </>
           ) : null}
 
-          <View style={styles.divider} />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
           {/* Ordem Frente / Trás + Excluir + Fechar */}
           <Pressable
@@ -433,7 +583,11 @@ export function OverlayInspectorBar({
             onPress={onBringForward}
             style={styles.roundActionBtn}
           >
-            <Ionicons name="arrow-up-outline" size={16} color="#334155" />
+            <Ionicons
+              name="arrow-up-outline"
+              size={16}
+              color={colors.textSecondary}
+            />
           </Pressable>
 
           <Pressable
@@ -442,7 +596,11 @@ export function OverlayInspectorBar({
             onPress={onSendBackward}
             style={styles.roundActionBtn}
           >
-            <Ionicons name="arrow-down-outline" size={16} color="#334155" />
+            <Ionicons
+              name="arrow-down-outline"
+              size={16}
+              color={colors.textSecondary}
+            />
           </Pressable>
 
           <HoldToDeleteButton
@@ -457,7 +615,7 @@ export function OverlayInspectorBar({
             accessibilityRole="button"
             accessibilityLabel="Concluir seleção"
             onPress={onCloseSelection}
-            style={styles.doneMiniPill}
+            style={[styles.doneMiniPill, { backgroundColor: colors.accent }]}
           >
             <Ionicons name="checkmark" size={16} color="#FFFFFF" />
           </Pressable>
@@ -483,14 +641,12 @@ const styles = StyleSheet.create({
   },
   pillShell: {
     maxWidth: '100%',
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    shadowColor: '#1E1B4B',
-    shadowOpacity: 0.12,
+    shadowColor: '#020617',
+    shadowOpacity: 0.2,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
@@ -502,13 +658,11 @@ const styles = StyleSheet.create({
   },
   subPopoverCard: {
     position: 'absolute',
-    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.14,
+    shadowColor: '#020617',
+    shadowOpacity: 0.22,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 10,
@@ -535,44 +689,30 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-  fontChoiceBtnActive: {
-    backgroundColor: '#EEF2FF',
-  },
   fontChoiceText: {
     fontSize: 14,
-    color: '#1E293B',
     fontWeight: '600',
   },
   fontChoiceTextActive: {
-    color: '#4F46E5',
     fontWeight: '700',
   },
   dropdownPill: {
     height: 34,
     paddingHorizontal: 11,
     borderRadius: 999,
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  dropdownPillActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: '#818CF8',
-  },
   dropdownPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1E293B',
   },
   sizeStepper: {
     height: 34,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
     flexDirection: 'row',
     alignItems: 'center',
     overflow: 'hidden',
@@ -589,7 +729,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 12,
     fontWeight: '800',
-    color: '#0F172A',
     padding: 0,
   },
   stepperStaticValue: {
@@ -597,12 +736,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 12,
     fontWeight: '800',
-    color: '#0F172A',
   },
   divider: {
     width: 1,
     height: 20,
-    backgroundColor: '#E2E8F0',
     marginHorizontal: 2,
   },
   iconChip: {
@@ -611,12 +748,10 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F8FAFC',
   },
   letterAIcon: {
     fontSize: 14,
     fontWeight: '900',
-    color: '#0F172A',
     lineHeight: 16,
   },
   colorUnderline: {
@@ -625,15 +760,13 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     marginTop: 1,
     borderWidth: 0.5,
-    borderColor: 'rgba(15, 23, 42, 0.2)',
+    borderColor: 'rgba(148, 163, 184, 0.35)',
   },
   colorFillChip: {
     height: 34,
     paddingHorizontal: 10,
     borderRadius: 999,
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -643,22 +776,17 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
   },
   fillSwatchTransparent: {
-    backgroundColor: '#FFFFFF',
     borderStyle: 'dashed',
-    borderColor: '#94A3B8',
   },
   chipLabelText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#334155',
   },
   presetGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
     borderRadius: 999,
     padding: 2,
     gap: 2,
@@ -671,9 +799,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   presetMiniBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.08,
+    shadowColor: '#020617',
+    shadowOpacity: 0.14,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 2,
@@ -681,10 +808,8 @@ const styles = StyleSheet.create({
   presetMiniText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748B',
   },
   presetMiniTextActive: {
-    color: '#4F46E5',
     fontWeight: '800',
   },
   paperRow: {
@@ -697,11 +822,10 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: 'rgba(15, 23, 42, 0.16)',
+    borderColor: 'rgba(15, 23, 42, 0.24)',
   },
   paperDotSelected: {
     borderWidth: 2.5,
-    borderColor: '#4F46E5',
     transform: [{ scale: 1.08 }],
   },
   roundActionBtn: {
@@ -715,7 +839,6 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#4F46E5',
     alignItems: 'center',
     justifyContent: 'center',
   },

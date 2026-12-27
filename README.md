@@ -15,6 +15,7 @@ Projeto desenvolvido com foco em boas práticas de **Engenharia de Software**: a
 - **Importação inteligente de imagens:** Câmera e galeria (múltiplas fotos) no Android ou seletor de arquivos na Web, com redimensionamento (~2000 px), compressão (~0.8) e geração de miniatura (~400 px).
 - **Editor de anotações estilo Sketchbook (não destrutivo):** Desenho em tempo real com 5 instrumentos (**caneta**, **lápis grafite**, **pincel artístico**, **marca-texto** e **borracha real localizada** via composição `dstOut`), controles deslizantes + numéricos de **espessura**, **dureza** (desfoque Gaussiano) e **opacidade**, seletor de cores por **matriz 2D (Saturação × Brilho) + escala de matiz**, sistema de **camadas (layers) com opacidade individual**, **textos editáveis** (`Título 1/2/3/Texto`, fontes e cores) e **Post-its/stickers** arrastáveis sobre a foto — mantendo a imagem original 100% intacta.
 - **Modo "Traço suave" opcional:** Alternância em tempo real na tela de Configurações usando `perfect-freehand` apenas na camada de exibição, preservando os pontos crus originais.
+- **Tema dinâmico (`Claro / Escuro / Sistema`):** Acompanha automaticamente o modo claro ou escuro do celular/navegador por padrão (`userInterfaceStyle: "automatic"`), com opção de fixar `Claro` ou `Escuro` nas Configurações sem alterar as cores das fotos nem do papel de estudo.
 - **Tempo relativo em tempo real:** Indicador `"Última alteração há X"` em pastas (calculado recursivamente em toda a subárvore) e imagens, atualizado automaticamente com `date-fns` (`pt-BR`).
 - **Offline-first no Android:** Leitura e gravação instantâneas em banco local SQLite (`expo-sqlite`), com fila de pendências (*outbox*) e sincronização bidirecional automática ao recuperar conexão.
 
@@ -87,23 +88,32 @@ O repositório já inclui o arquivo declarativo [`vercel.json`](./vercel.json) p
 3. Clique em **Deploy**: a Vercel detectará automaticamente o `vercel.json`, executará `npm run build:web` e publicará o site com HTTPS automático (e URLs de *Preview* automáticas a cada novo Pull Request).
 4. No painel do **Supabase**, acesse **Authentication → URL Configuration**:
    - Defina **Site URL** como a URL pública da Vercel (ex.: `https://dote-psi.vercel.app`) em vez do padrão `http://localhost:3000`;
-   - Em **Redirect URLs**, adicione `https://dote-psi.vercel.app/**` para que links de confirmação de e-mail levem o usuário diretamente ao aplicativo publicado.
+   - Em **Redirect URLs**, adicione `https://dote-psi.vercel.app` para que links de confirmação de e-mail levem o usuário diretamente ao aplicativo publicado.
 
 ---
 
 ## Como Gerar o APK Android
 
-A distribuição inicial para Android é feita via arquivo `.apk` direto (configurado no arquivo [`eas.json`](./eas.json) nos perfis `preview` e `production`, que definem `"buildType": "apk"` em vez do `.aab` padrão da Play Store).
+A distribuição para Android é feita via instalador `.apk` direto (sem depender da Google Play Store), configurado em [`eas.json`](./eas.json) nos perfis `preview` e `production` com `"buildType": "apk"` e compilado gratuitamente na nuvem pelo **EAS Build** (sem necessidade de instalar o Android Studio na máquina local).
 
-O fluxo completo será validado e detalhado na **Fase 8**, utilizando o **EAS CLI**:
+### Passo a passo (PowerShell, dentro da pasta do projeto)
 
-```bash
-# Login na conta Expo (apenas na primeira vez)
-npx eas-cli login
+```powershell
+# 1. Entrar na sua conta gratuita da Expo (https://expo.dev/signup — apenas na 1ª vez)
+npm run eas:login
 
-# Dispara o build na nuvem gerando um link para download direto do .apk
-npx eas-cli build --platform android --profile preview
+# 2. Vincular o repositório à sua conta Expo (grava o projectId automaticamente em app.json)
+npm run eas:init
+
+# 3. Enviar com segurança as variáveis EXPO_PUBLIC_* do seu .env local para o ambiente preview do EAS
+npm run eas:env:preview
+
+# 4. Disparar a compilação do .apk na nuvem (aceite com Y gerar a Android Keystore automática na 1ª vez)
+npm run build:apk:preview
 ```
+
+Ao final do build (~10–15 minutos nos servidores da Expo), o terminal exibirá um **QR Code** e um **link direto de download do `.apk`** para instalar no aparelho Android (permitindo *"Instalar apps desconhecidos"* do navegador no celular).
+*(Observação: após o `npm run eas:init` gravar o `projectId` em `app.json`, faça commit desse `app.json` — o ID público do projeto EAS não é secreto).*
 
 ---
 
@@ -132,7 +142,7 @@ Toda a documentação técnica vive na pasta [`docs/`](./docs/):
 | **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Concluída |
 | **Fase 6** | Modo offline completo e sincronização bidirecional | Concluída |
 | **Fase 7** | Versão Web (CanvasKit WASM) e deploy na Vercel | Concluída |
-| **Fase 8** | Geração do APK Android via EAS Build | Pendente |
+| **Fase 8** | Geração do APK Android via EAS Build | Concluída |
 | **Fase 9** | Recuperação de senha e exclusão de conta + dados | Pendente |
 
 ---

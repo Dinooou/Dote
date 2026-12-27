@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export interface NumericSliderRowProps {
   label: string;
@@ -32,7 +33,7 @@ function clampAndStep(
 
 /**
  * Barra deslizante contínua combinada com campo numérico digitável (estilo Sketchbook),
- * com alvos de toque amplos em tema claro.
+ * com alvos de toque amplos e suporte a tema claro/escuro.
  */
 export function NumericSliderRow({
   label,
@@ -43,6 +44,7 @@ export function NumericSliderRow({
   unit = '',
   onChange,
 }: NumericSliderRowProps) {
+  const { colors } = usePreferences();
   const trackWidthRef = useRef<number>(1);
   const [trackWidth, setTrackWidth] = useState<number>(0);
   const [inputText, setInputText] = useState<string>(() => String(value));
@@ -94,7 +96,9 @@ export function NumericSliderRow({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>
+        {label}
+      </Text>
 
       <View style={styles.controlsRow}>
         <View
@@ -107,18 +111,45 @@ export function NumericSliderRow({
           onResponderMove={updateFromTouch}
           style={styles.trackHitArea}
         >
-          <View pointerEvents="none" style={styles.trackBackground}>
+          <View
+            pointerEvents="none"
+            style={[
+              styles.trackBackground,
+              { backgroundColor: colors.bgSubtle },
+            ]}
+          >
             <View
-              style={[styles.trackFill, { width: `${Math.round(ratio * 100)}%` }]}
+              style={[
+                styles.trackFill,
+                {
+                  width: `${Math.round(ratio * 100)}%`,
+                  backgroundColor: colors.accent,
+                },
+              ]}
             />
           </View>
           <View
             pointerEvents="none"
-            style={[styles.thumb, { left: thumbLeft }]}
+            style={[
+              styles.thumb,
+              {
+                left: thumbLeft,
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.accent,
+              },
+            ]}
           />
         </View>
 
-        <View style={styles.numericBox}>
+        <View
+          style={[
+            styles.numericBox,
+            {
+              backgroundColor: colors.bgInput,
+              borderColor: colors.borderStrong,
+            },
+          ]}
+        >
           <TextInput
             accessibilityLabel={`Valor numérico de ${label}`}
             value={inputText}
@@ -129,9 +160,13 @@ export function NumericSliderRow({
             keyboardType="numeric"
             returnKeyType="done"
             selectTextOnFocus
-            style={styles.numericInput}
+            style={[styles.numericInput, { color: colors.textPrimary }]}
           />
-          {unit ? <Text style={styles.unitText}>{unit}</Text> : null}
+          {unit ? (
+            <Text style={[styles.unitText, { color: colors.textMuted }]}>
+              {unit}
+            </Text>
+          ) : null}
         </View>
       </View>
     </View>
@@ -145,7 +180,6 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
   },
   controlsRow: {
     flexDirection: 'row',
@@ -161,12 +195,10 @@ const styles = StyleSheet.create({
   trackBackground: {
     height: 8,
     borderRadius: 999,
-    backgroundColor: '#E2E8F0',
     overflow: 'hidden',
   },
   trackFill: {
     height: '100%',
-    backgroundColor: '#4F46E5',
     borderRadius: 999,
   },
   thumb: {
@@ -174,9 +206,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#FFFFFF',
     borderWidth: 3,
-    borderColor: '#4F46E5',
     top: 11,
     shadowColor: '#4F46E5',
     shadowOpacity: 0.25,
@@ -189,8 +219,6 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
     paddingHorizontal: 8,
     flexDirection: 'row',
     alignItems: 'center',
@@ -201,13 +229,11 @@ const styles = StyleSheet.create({
     minWidth: 36,
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
     textAlign: 'right',
     paddingVertical: 4,
   },
   unitText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748B',
   },
 });

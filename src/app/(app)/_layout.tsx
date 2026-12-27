@@ -3,19 +3,31 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Redirect, Stack } from 'expo-router';
 import { APP_META } from '@/config/app-meta';
 import { useAuth } from '@/features/auth/auth-context';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export default function AuthenticatedAppLayout() {
   const { session, isInitializing, isEnvConfigured, missingEnvVars } = useAuth();
+  const { colors } = usePreferences();
 
   if (!isEnvConfigured) {
     return (
-      <View style={styles.centered}>
-        <View style={styles.card}>
-          <Text style={styles.title}>{APP_META.name}</Text>
+      <View style={[styles.centered, { backgroundColor: colors.bgScreen }]}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: '#FDE68A',
+            },
+          ]}
+        >
+          <Text style={[styles.title, { color: colors.textPrimary }]}>
+            {APP_META.name}
+          </Text>
           <Text style={styles.errorTitle}>
             Configuração de ambiente pendente (.env)
           </Text>
-          <Text style={styles.errorBody}>
+          <Text style={[styles.errorBody, { color: colors.textSecondary }]}>
             Copie o arquivo .env.example para .env e preencha:{' '}
             {missingEnvVars.join(', ')}.
           </Text>
@@ -26,9 +38,11 @@ export default function AuthenticatedAppLayout() {
 
   if (isInitializing) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#1D4ED8" />
-        <Text style={styles.loadingText}>Carregando sua sessão...</Text>
+      <View style={[styles.centered, { backgroundColor: colors.bgScreen }]}>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+          Carregando sua sessão...
+        </Text>
       </View>
     );
   }
@@ -40,9 +54,11 @@ export default function AuthenticatedAppLayout() {
   return (
     <Stack
       screenOptions={{
-        headerTitleStyle: { fontWeight: '700' },
+        headerTitleStyle: { fontWeight: '700', color: colors.textPrimary },
+        headerTintColor: colors.textPrimary,
         headerShadowVisible: false,
-        headerStyle: { backgroundColor: '#FFFFFF' },
+        headerStyle: { backgroundColor: colors.bgSurface },
+        contentStyle: { backgroundColor: colors.bgScreen },
       }}
     >
       <Stack.Screen
@@ -76,7 +92,6 @@ export default function AuthenticatedAppLayout() {
 const styles = StyleSheet.create({
   centered: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -84,31 +99,26 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 15,
-    color: '#475569',
   },
   card: {
     width: '100%',
     maxWidth: 460,
-    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#FDE68A',
     gap: 8,
   },
   title: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#0F172A',
   },
   errorTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#92400E',
+    color: '#D97706',
   },
   errorBody: {
     fontSize: 14,
     lineHeight: 21,
-    color: '#475569',
   },
 });

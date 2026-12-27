@@ -7,6 +7,7 @@ import {
   type TextInputProps,
   View,
 } from 'react-native';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   label: string;
@@ -22,23 +23,31 @@ export function TextField({
   isPassword = false,
   ...inputProps
 }: TextFieldProps) {
+  const { colors } = usePreferences();
   const [isFocused, setIsFocused] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>
+        {label}
+      </Text>
       <View
         style={[
           styles.inputRow,
-          isFocused ? styles.inputRowFocused : null,
-          inputProps.editable === false ? styles.inputRowDisabled : null,
+          {
+            backgroundColor:
+              inputProps.editable === false
+                ? colors.bgSubtle
+                : colors.bgInput,
+            borderColor: isFocused ? colors.accent : colors.borderStrong,
+          },
         ]}
       >
         <TextInput
           {...inputProps}
           secureTextEntry={isPassword && !isPasswordVisible}
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={colors.textMuted}
           onFocus={(e) => {
             setIsFocused(true);
             inputProps.onFocus?.(e);
@@ -47,7 +56,7 @@ export function TextField({
             setIsFocused(false);
             inputProps.onBlur?.(e);
           }}
-          style={styles.input}
+          style={[styles.input, { color: colors.textPrimary }]}
         />
         {isPassword ? (
           <Pressable
@@ -58,7 +67,7 @@ export function TextField({
             onPress={() => setIsPasswordVisible((prev) => !prev)}
             style={styles.toggleButton}
           >
-            <Text style={styles.toggleText}>
+            <Text style={[styles.toggleText, { color: colors.accentText }]}>
               {isPasswordVisible ? 'Ocultar' : 'Mostrar'}
             </Text>
           </Pressable>
@@ -75,29 +84,19 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1E293B',
   },
   inputRow: {
     minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
     paddingLeft: 14,
-  },
-  inputRowFocused: {
-    borderColor: '#1D4ED8',
-  },
-  inputRowDisabled: {
-    backgroundColor: '#F1F5F9',
   },
   input: {
     flex: 1,
     minHeight: 50,
     fontSize: 16,
-    color: '#0F172A',
     paddingVertical: 10,
     paddingRight: 12,
   },
@@ -111,6 +110,5 @@ const styles = StyleSheet.create({
   toggleText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1D4ED8',
   },
 });

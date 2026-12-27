@@ -19,6 +19,7 @@ import {
   QUICK_COLOR_SWATCHES,
   type ToolbarDockEdge,
 } from '@/features/annotations/types';
+import { usePreferences } from '@/features/settings/preferences-context';
 import { PrimaryButton } from '@/shared/ui/primary-button';
 
 export interface ColorMatrixPickerModalProps {
@@ -50,6 +51,7 @@ export function ColorMatrixPickerModal({
   onClose,
   onSelectColor,
 }: ColorMatrixPickerModalProps) {
+  const { colors } = usePreferences();
   const isInitialTransparent = initialColor === 'transparent';
   const parsedInitial = useMemo(
     () => hexToHsv(isInitialTransparent ? '#1D4ED8' : initialColor),
@@ -62,7 +64,9 @@ export function ColorMatrixPickerModal({
   const [isTransparent, setIsTransparent] =
     useState<boolean>(isInitialTransparent);
   const [hexDraft, setHexDraft] = useState<string>(
-    isInitialTransparent ? 'TRANSPARENTE' : hsvToHex(parsedInitial.h, parsedInitial.s, parsedInitial.v),
+    isInitialTransparent
+      ? 'TRANSPARENTE'
+      : hsvToHex(parsedInitial.h, parsedInitial.s, parsedInitial.v),
   );
 
   const matrixSizeRef = useRef<{ width: number; height: number }>({
@@ -194,8 +198,18 @@ export function ColorMatrixPickerModal({
         ]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.sheet}>
-          <Text style={styles.title}>{title}</Text>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.title, { color: colors.textPrimary }]}>
+            {title}
+          </Text>
 
           {/* Matriz 2D: Saturação (X) x Brilho (Y) */}
           <View
@@ -209,7 +223,7 @@ export function ColorMatrixPickerModal({
             onMoveShouldSetResponder={() => true}
             onResponderGrant={handleMatrixTouch}
             onResponderMove={handleMatrixTouch}
-            style={styles.matrixBox}
+            style={[styles.matrixBox, { borderColor: colors.borderStrong }]}
           >
             {matrixRows.map((cols, rIdx) => (
               <View key={rIdx} pointerEvents="none" style={styles.matrixRow}>
@@ -242,7 +256,11 @@ export function ColorMatrixPickerModal({
 
           {/* Escala de Matiz (Hue 0°..360°) */}
           <View style={styles.hueSection}>
-            <Text style={styles.sectionLabel}>Escala de matiz</Text>
+            <Text
+              style={[styles.sectionLabel, { color: colors.textSecondary }]}
+            >
+              Escala de matiz
+            </Text>
             <View
               accessibilityLabel="Escala deslizante de matiz"
               onLayout={(e: LayoutChangeEvent) => {
@@ -256,7 +274,10 @@ export function ColorMatrixPickerModal({
               onResponderMove={handleHueTouch}
               style={styles.hueHitArea}
             >
-              <View pointerEvents="none" style={styles.hueBar}>
+              <View
+                pointerEvents="none"
+                style={[styles.hueBar, { borderColor: colors.borderStrong }]}
+              >
                 {hueColors.map((c, idx) => (
                   <View
                     key={idx}
@@ -278,13 +299,21 @@ export function ColorMatrixPickerModal({
             <View
               style={[
                 styles.previewBox,
+                { borderColor: colors.borderStrong },
                 isTransparent
-                  ? styles.transparentPreview
+                  ? [
+                      styles.transparentPreview,
+                      { backgroundColor: colors.bgInput },
+                    ]
                   : { backgroundColor: currentHex },
               ]}
             >
               {isTransparent ? (
-                <Text style={styles.transparentTag}>Sem fundo</Text>
+                <Text
+                  style={[styles.transparentTag, { color: colors.textMuted }]}
+                >
+                  Sem fundo
+                </Text>
               ) : null}
             </View>
 
@@ -297,7 +326,14 @@ export function ColorMatrixPickerModal({
               autoCapitalize="characters"
               autoCorrect={false}
               maxLength={12}
-              style={styles.hexInput}
+              style={[
+                styles.hexInput,
+                {
+                  backgroundColor: colors.bgInput,
+                  borderColor: colors.borderStrong,
+                  color: colors.textPrimary,
+                },
+              ]}
             />
 
             {allowTransparent ? (
@@ -309,13 +345,24 @@ export function ColorMatrixPickerModal({
                 }}
                 style={[
                   styles.transparentBtn,
-                  isTransparent ? styles.transparentBtnActive : null,
+                  {
+                    backgroundColor: isTransparent
+                      ? colors.accentSoft
+                      : colors.bgInput,
+                    borderColor: isTransparent
+                      ? colors.accentBorder
+                      : colors.borderStrong,
+                  },
                 ]}
               >
                 <Text
                   style={[
                     styles.transparentBtnText,
-                    isTransparent ? styles.transparentBtnTextActive : null,
+                    {
+                      color: isTransparent
+                        ? colors.accentText
+                        : colors.textSecondary,
+                    },
                   ]}
                 >
                   Sem fundo
@@ -334,10 +381,16 @@ export function ColorMatrixPickerModal({
                 onPress={() => applySwatch(hex)}
                 style={[
                   styles.quickSwatch,
-                  { backgroundColor: hex },
+                  {
+                    backgroundColor: hex,
+                    borderColor: colors.borderStrong,
+                  },
                   !isTransparent &&
                   currentHex.toUpperCase() === hex.toUpperCase()
-                    ? styles.quickSwatchActive
+                    ? [
+                        styles.quickSwatchActive,
+                        { borderColor: colors.accent },
+                      ]
                     : null,
                 ]}
               />
@@ -371,7 +424,7 @@ export function ColorMatrixPickerModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.08)',
+    backgroundColor: 'rgba(2, 6, 23, 0.14)',
     padding: 16,
   },
   anchorBottom: {
@@ -397,14 +450,12 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#FFFFFF',
     borderRadius: 22,
     padding: 16,
     gap: 11,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#1E1B4B',
-    shadowOpacity: 0.16,
+    shadowColor: '#020617',
+    shadowOpacity: 0.24,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
     elevation: 12,
@@ -412,7 +463,6 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0F172A',
   },
   matrixBox: {
     width: '100%',
@@ -420,7 +470,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
     position: 'relative',
   },
   matrixRow: {
@@ -444,7 +493,6 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
   },
   hueHitArea: {
     height: 36,
@@ -457,7 +505,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     flexDirection: 'row',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
   },
   hueSegment: {
     flex: 1,
@@ -482,18 +529,15 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
   },
   transparentPreview: {
-    backgroundColor: '#F8FAFC',
     borderStyle: 'dashed',
   },
   transparentTag: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#64748B',
     textAlign: 'center',
   },
   hexInput: {
@@ -501,34 +545,21 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
     paddingHorizontal: 12,
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
   },
   transparentBtn: {
     height: 44,
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  transparentBtnActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#1D4ED8',
   },
   transparentBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
-  },
-  transparentBtnTextActive: {
-    color: '#1D4ED8',
   },
   swatchesRow: {
     flexDirection: 'row',
@@ -541,11 +572,9 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     borderWidth: 1.5,
-    borderColor: '#CBD5E1',
   },
   quickSwatchActive: {
     borderWidth: 3,
-    borderColor: '#1D4ED8',
   },
   actionsRow: {
     flexDirection: 'row',

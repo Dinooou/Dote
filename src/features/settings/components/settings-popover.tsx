@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { APP_META } from '@/config/app-meta';
 import { useAuth } from '@/features/auth/auth-context';
 import { usePreferences } from '@/features/settings/preferences-context';
+import type { ThemeMode } from '@/shared/theme/app-theme';
 
 export interface SettingsPopoverProps {
   visible: boolean;
@@ -18,6 +19,16 @@ export interface SettingsPopoverProps {
   topOffset?: number;
   onClose: () => void;
 }
+
+const THEME_OPTIONS: ReadonlyArray<{
+  mode: ThemeMode;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}> = [
+  { mode: 'light', label: 'Claro', icon: 'sunny-outline' },
+  { mode: 'dark', label: 'Escuro', icon: 'moon-outline' },
+  { mode: 'system', label: 'Sistema', icon: 'phone-portrait-outline' },
+];
 
 /**
  * Caixa suspensa (dropdown popover) simples e minimalista posicionada logo abaixo
@@ -31,7 +42,14 @@ export function SettingsPopover({
   onClose,
 }: SettingsPopoverProps) {
   const { user, displayName, signOut } = useAuth();
-  const { smoothStrokeEnabled, setSmoothStrokeEnabled } = usePreferences();
+  const {
+    smoothStrokeEnabled,
+    setSmoothStrokeEnabled,
+    themeMode,
+    setThemeMode,
+    colors,
+    isDark,
+  } = usePreferences();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   if (!visible) {
@@ -65,25 +83,118 @@ export function SettingsPopover({
           style={StyleSheet.absoluteFill}
         />
 
-        <View style={styles.dropdownBox}>
+        <View
+          style={[
+            styles.dropdownBox,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.headerRow}>
-            <Text style={styles.headerTitle}>Configurações</Text>
+            <Text style={[styles.headerTitle, { color: colors.textMuted }]}>
+              Configurações
+            </Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fechar"
               hitSlop={8}
               onPress={onClose}
-              style={styles.closeBtn}
+              style={[styles.closeBtn, { backgroundColor: colors.bgSubtle }]}
             >
-              <Ionicons name="close" size={16} color="#64748B" />
+              <Ionicons name="close" size={16} color={colors.textMuted} />
             </Pressable>
           </View>
 
+          {/* Seletor de Tema: Claro / Escuro / Sistema */}
+          <View
+            style={[
+              styles.themeBlock,
+              {
+                backgroundColor: colors.bgInput,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.themeHeaderRow}>
+              <Text style={[styles.settingLabel, { color: colors.textPrimary }]}>
+                Aparência
+              </Text>
+              <Text style={[styles.themeStatusHint, { color: colors.textMuted }]}>
+                {themeMode === 'system'
+                  ? 'Segue o aparelho'
+                  : themeMode === 'dark'
+                    ? 'Escuro fixo'
+                    : 'Claro fixo'}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.segmentedRow,
+                { backgroundColor: colors.bgSubtle },
+              ]}
+            >
+              {THEME_OPTIONS.map((opt) => {
+                const active = themeMode === opt.mode;
+                return (
+                  <Pressable
+                    key={opt.mode}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`Tema ${opt.label}`}
+                    onPress={() => {
+                      void setThemeMode(opt.mode);
+                    }}
+                    style={[
+                      styles.segmentPill,
+                      active
+                        ? {
+                            backgroundColor: colors.bgSurface,
+                            borderColor: colors.accentBorder,
+                          }
+                        : styles.segmentPillInactive,
+                    ]}
+                  >
+                    <Ionicons
+                      name={opt.icon}
+                      size={13}
+                      color={active ? colors.accentText : colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.segmentLabel,
+                        {
+                          color: active
+                            ? colors.accentText
+                            : colors.textSecondary,
+                        },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
           {/* Opção minimalista: Traço suave (RF12 / RNF09) — sem botões aninhados */}
-          <View style={styles.settingRow}>
+          <View
+            style={[
+              styles.settingRow,
+              {
+                backgroundColor: colors.bgInput,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.settingTexts}>
-              <Text style={styles.settingLabel}>Traço suave</Text>
-              <Text style={styles.settingHint}>
+              <Text style={[styles.settingLabel, { color: colors.textPrimary }]}>
+                Traço suave
+              </Text>
+              <Text style={[styles.settingHint, { color: colors.textMuted }]}>
                 Suaviza as curvas apenas na exibição, sem alterar o desenho
                 original.
               </Text>
@@ -95,21 +206,38 @@ export function SettingsPopover({
               onValueChange={(nextVal) => {
                 void setSmoothStrokeEnabled(nextVal);
               }}
-              trackColor={{ false: '#CBD5E1', true: '#A5B4FC' }}
-              thumbColor={smoothStrokeEnabled ? '#4F46E5' : '#FFFFFF'}
+              trackColor={{
+                false: isDark ? '#475569' : '#CBD5E1',
+                true: isDark ? '#6366F1' : '#A5B4FC',
+              }}
+              thumbColor={
+                smoothStrokeEnabled
+                  ? isDark
+                    ? '#E0E7FF'
+                    : '#4F46E5'
+                  : '#FFFFFF'
+              }
             />
           </View>
 
           {showAccountSection ? (
             <>
-              <View style={styles.divider} />
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
               <View style={styles.accountRow}>
                 <View style={styles.accountInfo}>
-                  <Text numberOfLines={1} style={styles.accountName}>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.accountName, { color: colors.textPrimary }]}
+                  >
                     {displayName}
                   </Text>
                   {user?.email ? (
-                    <Text numberOfLines={1} style={styles.accountEmail}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.accountEmail, { color: colors.textMuted }]}
+                    >
                       {user.email}
                     </Text>
                   ) : null}
@@ -123,17 +251,33 @@ export function SettingsPopover({
                   }}
                   style={({ pressed }) => [
                     styles.signOutMiniBtn,
-                    pressed ? styles.signOutMiniBtnPressed : null,
+                    {
+                      backgroundColor: pressed
+                        ? colors.bgSubtle
+                        : colors.bgInput,
+                      borderColor: colors.border,
+                    },
                   ]}
                 >
-                  <Ionicons name="log-out-outline" size={15} color="#475569" />
-                  <Text style={styles.signOutMiniText}>Sair</Text>
+                  <Ionicons
+                    name="log-out-outline"
+                    size={15}
+                    color={colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.signOutMiniText,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    Sair
+                  </Text>
                 </Pressable>
               </View>
             </>
           ) : null}
 
-          <Text style={styles.versionCaption}>
+          <Text style={[styles.versionCaption, { color: colors.textMuted }]}>
             {APP_META.name} · v{APP_META.version}
           </Text>
         </View>
@@ -154,15 +298,13 @@ const styles = StyleSheet.create({
   },
   dropdownBox: {
     width: '100%',
-    maxWidth: 296,
-    backgroundColor: '#FFFFFF',
+    maxWidth: 312,
     borderRadius: 18,
     padding: 14,
     gap: 11,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#1E1B4B',
-    shadowOpacity: 0.14,
+    shadowColor: '#020617',
+    shadowOpacity: 0.22,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },
     elevation: 12,
@@ -175,7 +317,6 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#64748B',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
@@ -185,19 +326,58 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F8FAFC',
+  },
+  themeBlock: {
+    borderRadius: 13,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderWidth: 1,
+    gap: 8,
+  },
+  themeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  themeStatusHint: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    padding: 3,
+    gap: 4,
+  },
+  segmentPill: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+  },
+  segmentPillInactive: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+  },
+  segmentLabel: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   settingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    backgroundColor: '#F8FAFC',
     borderRadius: 13,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
   },
   settingTexts: {
     flex: 1,
@@ -206,16 +386,13 @@ const styles = StyleSheet.create({
   settingLabel: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
   },
   settingHint: {
     fontSize: 11.5,
     lineHeight: 16,
-    color: '#64748B',
   },
   divider: {
     height: 1,
-    backgroundColor: '#F1F5F9',
   },
   accountRow: {
     flexDirection: 'row',
@@ -229,34 +406,25 @@ const styles = StyleSheet.create({
   accountName: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#1E293B',
   },
   accountEmail: {
     fontSize: 11,
-    color: '#64748B',
   },
   signOutMiniBtn: {
     height: 32,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
-  signOutMiniBtnPressed: {
-    backgroundColor: '#F1F5F9',
-  },
   signOutMiniText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#475569',
   },
   versionCaption: {
     fontSize: 10.5,
-    color: '#94A3B8',
     textAlign: 'right',
   },
 });

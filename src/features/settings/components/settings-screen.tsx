@@ -11,11 +11,46 @@ import { Ionicons } from '@expo/vector-icons';
 import { APP_META } from '@/config/app-meta';
 import { useAuth } from '@/features/auth/auth-context';
 import { usePreferences } from '@/features/settings/preferences-context';
+import type { ThemeMode } from '@/shared/theme/app-theme';
 import { PrimaryButton } from '@/shared/ui/primary-button';
+
+const THEME_OPTIONS: ReadonlyArray<{
+  mode: ThemeMode;
+  label: string;
+  description: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}> = [
+  {
+    mode: 'light',
+    label: 'Claro',
+    description: 'Interface clara fixa',
+    icon: 'sunny-outline',
+  },
+  {
+    mode: 'dark',
+    label: 'Escuro',
+    description: 'Interface escura fixa',
+    icon: 'moon-outline',
+  },
+  {
+    mode: 'system',
+    label: 'Sistema',
+    description: 'Segue o tema do celular',
+    icon: 'phone-portrait-outline',
+  },
+];
 
 export function SettingsScreen() {
   const { user, displayName, signOut } = useAuth();
-  const { smoothStrokeEnabled, setSmoothStrokeEnabled } = usePreferences();
+  const {
+    smoothStrokeEnabled,
+    setSmoothStrokeEnabled,
+    themeMode,
+    resolvedTheme,
+    setThemeMode,
+    colors,
+    isDark,
+  } = usePreferences();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -31,21 +66,159 @@ export function SettingsScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.scrollContent}>
+    <ScrollView
+      contentContainerStyle={[
+        styles.scrollContent,
+        { backgroundColor: colors.bgScreen },
+      ]}
+    >
       <View style={styles.column}>
+        {/* Seção: Aparência (Claro / Escuro / Sistema) */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionHeader, { color: colors.textMuted }]}>
+            Aparência
+          </Text>
+
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.settingTitleWrap}>
+              <View
+                style={[
+                  styles.iconBadge,
+                  { backgroundColor: colors.accentSoft },
+                ]}
+              >
+                <Ionicons
+                  name={isDark ? 'moon-outline' : 'sunny-outline'}
+                  size={22}
+                  color={colors.accentText}
+                />
+              </View>
+              <View style={styles.titleAndBadge}>
+                <Text
+                  style={[styles.settingTitle, { color: colors.textPrimary }]}
+                >
+                  Tema do aplicativo
+                </Text>
+                <Text
+                  style={[styles.statusChip, { color: colors.accentText }]}
+                >
+                  {themeMode === 'system'
+                    ? `Automático pelo aparelho (${resolvedTheme === 'dark' ? 'escuro' : 'claro'})`
+                    : themeMode === 'dark'
+                      ? 'Escuro ativado'
+                      : 'Claro ativado'}
+                </Text>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.themeOptionsRow,
+                { backgroundColor: colors.bgSubtle },
+              ]}
+            >
+              {THEME_OPTIONS.map((opt) => {
+                const active = themeMode === opt.mode;
+                return (
+                  <Pressable
+                    key={opt.mode}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`Tema ${opt.label}: ${opt.description}`}
+                    onPress={() => {
+                      void setThemeMode(opt.mode);
+                    }}
+                    style={[
+                      styles.themeOptionBtn,
+                      active
+                        ? {
+                            backgroundColor: colors.bgSurface,
+                            borderColor: colors.accentBorder,
+                          }
+                        : styles.themeOptionBtnInactive,
+                    ]}
+                  >
+                    <Ionicons
+                      name={opt.icon}
+                      size={18}
+                      color={active ? colors.accentText : colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.themeOptionLabel,
+                        {
+                          color: active
+                            ? colors.accentText
+                            : colors.textSecondary,
+                        },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text
+              style={[
+                styles.settingDescription,
+                { color: colors.textSecondary },
+              ]}
+            >
+              Por padrão, o aplicativo acompanha automaticamente o modo claro ou
+              escuro configurado no seu celular ou navegador. Suas imagens e o
+              papel de desenho continuam fiéis às cores originais.
+            </Text>
+          </View>
+        </View>
+
         {/* Seção: Desenho e Exibição (RF12 e RNF09) */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Desenho e exibição</Text>
+          <Text style={[styles.sectionHeader, { color: colors.textMuted }]}>
+            Desenho e exibição
+          </Text>
 
-          <View style={styles.card}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.settingTopRow}>
               <View style={styles.settingTitleWrap}>
-                <View style={styles.iconBadge}>
-                  <Ionicons name="brush-outline" size={22} color="#1D4ED8" />
+                <View
+                  style={[
+                    styles.iconBadge,
+                    { backgroundColor: colors.accentSoft },
+                  ]}
+                >
+                  <Ionicons
+                    name="brush-outline"
+                    size={22}
+                    color={colors.accentText}
+                  />
                 </View>
                 <View style={styles.titleAndBadge}>
-                  <Text style={styles.settingTitle}>Traço suave</Text>
-                  <Text style={styles.statusChip}>
+                  <Text
+                    style={[styles.settingTitle, { color: colors.textPrimary }]}
+                  >
+                    Traço suave
+                  </Text>
+                  <Text
+                    style={[styles.statusChip, { color: colors.accentText }]}
+                  >
                     {smoothStrokeEnabled
                       ? 'Ativado (perfect-freehand)'
                       : 'Desativado (padrão)'}
@@ -58,12 +231,26 @@ export function SettingsScreen() {
                 onValueChange={(nextVal) => {
                   void setSmoothStrokeEnabled(nextVal);
                 }}
-                trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
-                thumbColor={smoothStrokeEnabled ? '#1D4ED8' : '#F8FAFC'}
+                trackColor={{
+                  false: isDark ? '#475569' : '#CBD5E1',
+                  true: isDark ? '#6366F1' : '#A5B4FC',
+                }}
+                thumbColor={
+                  smoothStrokeEnabled
+                    ? isDark
+                      ? '#E0E7FF'
+                      : '#4F46E5'
+                    : '#F8FAFC'
+                }
               />
             </View>
 
-            <Text style={styles.settingDescription}>
+            <Text
+              style={[
+                styles.settingDescription,
+                { color: colors.textSecondary },
+              ]}
+            >
               Quando ativado, renderiza seus traços com contorno caligráfico
               suave sensível à pressão e velocidade. Esta opção é salva apenas
               neste dispositivo e afeta somente a visualização — os pontos
@@ -75,18 +262,43 @@ export function SettingsScreen() {
 
         {/* Seção: Conta */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Sua conta</Text>
+          <Text style={[styles.sectionHeader, { color: colors.textMuted }]}>
+            Sua conta
+          </Text>
 
-          <View style={styles.card}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.bgSurface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.accountRow}>
-              <View style={styles.avatarCircle}>
-                <Ionicons name="person-outline" size={22} color="#1E293B" />
+              <View
+                style={[
+                  styles.avatarCircle,
+                  { backgroundColor: colors.bgSubtle },
+                ]}
+              >
+                <Ionicons
+                  name="person-outline"
+                  size={22}
+                  color={colors.textPrimary}
+                />
               </View>
               <View style={styles.accountTexts}>
-                <Text numberOfLines={1} style={styles.accountName}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.accountName, { color: colors.textPrimary }]}
+                >
                   {displayName}
                 </Text>
-                <Text numberOfLines={1} style={styles.accountEmail}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.accountEmail, { color: colors.textMuted }]}
+                >
                   {user?.email}
                 </Text>
               </View>
@@ -103,7 +315,7 @@ export function SettingsScreen() {
           </View>
         </View>
 
-        <Text style={styles.versionFooter}>
+        <Text style={[styles.versionFooter, { color: colors.textMuted }]}>
           {APP_META.name} · v{APP_META.version}
         </Text>
       </View>
@@ -114,7 +326,6 @@ export function SettingsScreen() {
 const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
-    backgroundColor: '#F8FAFC',
     alignItems: 'center',
     padding: 16,
   },
@@ -131,21 +342,15 @@ const styles = StyleSheet.create({
   sectionHeader: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#64748B',
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     paddingHorizontal: 4,
   },
   card: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
     padding: 18,
     gap: 14,
-  },
-  cardPressed: {
-    backgroundColor: '#F8FAFC',
   },
   settingTopRow: {
     flexDirection: 'row',
@@ -163,7 +368,6 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 13,
-    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -174,17 +378,39 @@ const styles = StyleSheet.create({
   settingTitle: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#0F172A',
   },
   statusChip: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#1D4ED8',
+  },
+  themeOptionsRow: {
+    flexDirection: 'row',
+    borderRadius: 13,
+    padding: 4,
+    gap: 6,
+  },
+  themeOptionBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+  },
+  themeOptionBtnInactive: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+  },
+  themeOptionLabel: {
+    fontSize: 14,
+    fontWeight: '700',
   },
   settingDescription: {
     fontSize: 14,
     lineHeight: 21,
-    color: '#475569',
   },
   accountRow: {
     flexDirection: 'row',
@@ -195,7 +421,6 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -206,16 +431,13 @@ const styles = StyleSheet.create({
   accountName: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0F172A',
   },
   accountEmail: {
     fontSize: 13,
-    color: '#64748B',
   },
   versionFooter: {
     textAlign: 'center',
     fontSize: 12,
-    color: '#94A3B8',
     marginTop: 8,
   },
 });

@@ -71,6 +71,7 @@ import {
   type ToolbarDockEdge,
 } from '@/features/annotations/types';
 import { generateUuid } from '@/shared/utils/uuid';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export function isStrokeDrawingTool(tool: EditorTool): tool is StrokeTool {
   return (
@@ -228,6 +229,7 @@ export default function SkiaAnnotationStage({
   onDuplicateOverlay,
   onDeleteOverlay,
 }: SkiaAnnotationStageProps) {
+  const { colors } = usePreferences();
   const skImage = useImage(imageUri);
 
   const [viewport, setViewport] = useState<{ width: number; height: number }>({
@@ -719,13 +721,15 @@ export default function SkiaAnnotationStage({
   return (
     <View
       onLayout={handleLayout}
-      style={styles.stageContainer}
+      style={[styles.stageContainer, { backgroundColor: colors.bgStudio }]}
       {...webWheelProps}
     >
       {!skImage ? (
         <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color="#6366F1" />
-          <Text style={styles.loadingText}>Carregando página...</Text>
+          <ActivityIndicator size="large" color={colors.accent} />
+          <Text style={[styles.loadingText, { color: colors.textMuted }]}>
+            Carregando página...
+          </Text>
         </View>
       ) : null}
 
@@ -1143,7 +1147,16 @@ export default function SkiaAnnotationStage({
       ) : null}
 
       {/* Pílula flutuante viva de Zoom (reposiciona automaticamente conforme a aba de ferramentas) */}
-      <View style={[styles.zoomControlsPill, zoomPositionStyle]}>
+      <View
+        style={[
+          styles.zoomControlsPill,
+          {
+            backgroundColor: colors.bgFloating,
+            borderColor: colors.border,
+          },
+          zoomPositionStyle,
+        ]}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Reduzir zoom"
@@ -1155,7 +1168,9 @@ export default function SkiaAnnotationStage({
             name="remove"
             size={17}
             color={
-              camera.scale <= MIN_CAMERA_SCALE + 0.01 ? '#CBD5E1' : '#334155'
+              camera.scale <= MIN_CAMERA_SCALE + 0.01
+                ? colors.border
+                : colors.textSecondary
             }
           />
         </Pressable>
@@ -1166,7 +1181,11 @@ export default function SkiaAnnotationStage({
           onPress={() => updateCamera(INITIAL_CAMERA)}
           style={styles.zoomLabelBtn}
         >
-          <Text style={styles.zoomLabelText}>{zoomPercent}%</Text>
+          <Text
+            style={[styles.zoomLabelText, { color: colors.textSecondary }]}
+          >
+            {zoomPercent}%
+          </Text>
         </Pressable>
 
         <Pressable
@@ -1180,7 +1199,9 @@ export default function SkiaAnnotationStage({
             name="add"
             size={17}
             color={
-              camera.scale >= MAX_CAMERA_SCALE - 0.01 ? '#CBD5E1' : '#334155'
+              camera.scale >= MAX_CAMERA_SCALE - 0.01
+                ? colors.border
+                : colors.textSecondary
             }
           />
         </Pressable>

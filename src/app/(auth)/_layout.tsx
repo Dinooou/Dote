@@ -2,14 +2,16 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Redirect, Stack } from 'expo-router';
 import { useAuth } from '@/features/auth/auth-context';
+import { usePreferences } from '@/features/settings/preferences-context';
 
 export default function AuthGroupLayout() {
   const { session, isInitializing } = useAuth();
+  const { colors } = usePreferences();
 
   if (isInitializing) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#1D4ED8" />
+      <View style={[styles.centered, { backgroundColor: colors.bgScreen }]}>
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }
@@ -22,6 +24,7 @@ export default function AuthGroupLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
+        contentStyle: { backgroundColor: colors.bgScreen },
       }}
     />
   );
@@ -30,7 +33,6 @@ export default function AuthGroupLayout() {
 const styles = StyleSheet.create({
   centered: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
   },
