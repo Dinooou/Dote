@@ -16,15 +16,28 @@ export interface EnvValidationResult {
 }
 
 /**
- * Valida um dicionário de variáveis de ambiente (por padrão `process.env`)
- * sem lançar exceção fatal na inicialização da Fase 0/1, permitindo exibir
- * mensagens claras de diagnóstico caso o desenvolvedor esqueça de criar o `.env`.
+ * Valida as variáveis de ambiente públicas sem lançar exceção fatal na inicialização,
+ * permitindo exibir mensagens claras de diagnóstico caso o desenvolvedor esqueça o `.env`.
+ *
+ * Nota importante de arquitetura do bundler Metro (Expo):
+ * Em builds estáticos de produção (`expo export --platform web` na Vercel e `.apk` no EAS Build),
+ * o Babel do Expo só substitui referências literais exatas a `process.env.EXPO_PUBLIC_*`.
+ * Acessar `rawEnv.EXPO_PUBLIC_*` através de um parâmetro padrão `rawEnv = process.env` impede
+ * a substituição estática na árvore sintática (AST) e resulta em `undefined` no navegador!
  */
 export function readPublicEnv(
-  rawEnv: Record<string, string | undefined> = process.env,
+  rawEnv?: Record<string, string | undefined>,
 ): EnvValidationResult {
-  const supabaseUrl = rawEnv.EXPO_PUBLIC_SUPABASE_URL?.trim() ?? '';
-  const supabaseAnonKey = rawEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
+  const supabaseUrl =
+    (rawEnv !== undefined
+      ? rawEnv.EXPO_PUBLIC_SUPABASE_URL
+      : process.env.EXPO_PUBLIC_SUPABASE_URL
+    )?.trim() ?? '';
+  const supabaseAnonKey =
+    (rawEnv !== undefined
+      ? rawEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY
+      : process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+    )?.trim() ?? '';
 
   const missingVars: string[] = [];
 
@@ -58,7 +71,7 @@ export function readPublicEnv(
  * Lança um erro explicativo em português caso alguma esteja ausente.
  */
 export function requirePublicEnv(
-  rawEnv: Record<string, string | undefined> = process.env,
+  rawEnv?: Record<string, string | undefined>,
 ): PublicEnv {
   const result = readPublicEnv(rawEnv);
 
