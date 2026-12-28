@@ -10,7 +10,7 @@ Projeto desenvolvido com foco em boas práticas de **Engenharia de Software**: a
 
 ## Funcionalidades do MVP
 
-- **Autenticação individual:** Cadastro, login e logout com e-mail e senha; sessão persistida com criptografia via `expo-secure-store` no celular.
+- **Autenticação individual e ciclo completo de conta:** Cadastro, login, logout e **recuperação/redefinição de senha por e-mail**, com sessão persistida com criptografia via `expo-secure-store` no celular e opção de **exclusão permanente da conta, dados e arquivos** (`RNF06`) via Supabase Edge Function.
 - **Organização hierárquica livre:** Criação, renomeação, movimentação (com proteção contra ciclos) e exclusão (com opção de *Desfazer*) de pastas e subpastas em qualquer nível.
 - **Importação inteligente de imagens:** Câmera e galeria (múltiplas fotos) no Android ou seletor de arquivos na Web, com redimensionamento (~2000 px), compressão (~0.8) e geração de miniatura (~400 px).
 - **Editor de anotações estilo Sketchbook (não destrutivo):** Desenho em tempo real com 5 instrumentos (**caneta**, **lápis grafite**, **pincel artístico**, **marca-texto** e **borracha real localizada** via composição `dstOut`), controles deslizantes + numéricos de **espessura**, **dureza** (desfoque Gaussiano) e **opacidade**, seletor de cores por **matriz 2D (Saturação × Brilho) + escala de matiz**, sistema de **camadas (layers) com opacidade individual**, **textos editáveis** (`Título 1/2/3/Texto`, fontes e cores) e **Post-its/stickers** arrastáveis sobre a foto — mantendo a imagem original 100% intacta.
@@ -88,7 +88,23 @@ O repositório já inclui o arquivo declarativo [`vercel.json`](./vercel.json) p
 3. Clique em **Deploy**: a Vercel detectará automaticamente o `vercel.json`, executará `npm run build:web` e publicará o site com HTTPS automático (e URLs de *Preview* automáticas a cada novo Pull Request).
 4. No painel do **Supabase**, acesse **Authentication → URL Configuration**:
    - Defina **Site URL** como a URL pública da Vercel (ex.: `https://dote-psi.vercel.app`) em vez do padrão `http://localhost:3000`;
-   - Em **Redirect URLs**, adicione `https://dote-psi.vercel.app` para que links de confirmação de e-mail levem o usuário diretamente ao aplicativo publicado.
+   - Em **Redirect URLs**, adicione `https://dote-psi.vercel.app` e `https://dote-psi.vercel.app/reset-password` para que links de confirmação de e-mail e de recuperação de senha levem o usuário diretamente ao aplicativo publicado.
+
+---
+
+## Como Publicar a Edge Function de Exclusão de Conta (`RNF06`)
+
+Para que o botão **"Excluir minha conta e todos os dados"** apague os arquivos do Storage e o usuário em `auth.users` sem jamais expor a chave `service_role` no aplicativo, publique a função [`supabase/functions/delete-account/index.ts`](./supabase/functions/delete-account/index.ts) no seu projeto Supabase usando **uma** das duas opções abaixo *(as variáveis `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` já são injetadas automaticamente pelo próprio Supabase)*:
+
+- **Opção A — Direto pelo navegador no Painel do Supabase (sem instalar nada):**
+  1. No painel do seu projeto Supabase, abra **Edge Functions** no menu lateral → clique em **Deploy a new function** → **Via Editor**.
+  2. Nomeie a função exatamente como **`delete-account`**.
+  3. Substitua o código do editor pelo conteúdo integral de [`supabase/functions/delete-account/index.ts`](./supabase/functions/delete-account/index.ts) e clique em **Deploy function**.
+- **Opção B — Via terminal com a CLI oficial do Supabase:**
+  ```powershell
+  npm run supabase:login
+  npx supabase functions deploy delete-account --project-ref <SEU_PROJECT_REF>
+  ```
 
 ---
 
@@ -142,8 +158,8 @@ Toda a documentação técnica vive na pasta [`docs/`](./docs/):
 | **Fase 5** | Visualizador em tela cheia e editor de desenho (`"Traço suave"`) | Concluída |
 | **Fase 6** | Modo offline completo e sincronização bidirecional | Concluída |
 | **Fase 7** | Versão Web (CanvasKit WASM) e deploy na Vercel | Concluída |
-| **Fase 8** | Geração do APK Android via EAS Build | Concluída |
-| **Fase 9** | Recuperação de senha e exclusão de conta + dados | Pendente |
+| **Fase 8** | Geração do APK Android via EAS Build + Tema `Claro / Escuro / Sistema` | Concluída |
+| **Fase 9** | Recuperação de senha e exclusão de conta + dados (`Edge Function`) | Concluída |
 
 ---
 

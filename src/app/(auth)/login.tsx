@@ -129,6 +129,24 @@ export default function LoginScreen() {
                 editable={!isSubmitting}
               />
 
+              <View style={styles.forgotPasswordRow}>
+                <Link href="/forgot-password" asChild>
+                  <Pressable
+                    accessibilityRole="link"
+                    style={styles.forgotPasswordButton}
+                  >
+                    <Text
+                      style={[
+                        styles.forgotPasswordText,
+                        { color: colors.accentText },
+                      ]}
+                    >
+                      Esqueceu sua senha?
+                    </Text>
+                  </Pressable>
+                </Link>
+              </View>
+
               <View style={styles.submitWrapper}>
                 <PrimaryButton
                   title="Entrar"
@@ -207,6 +225,19 @@ const styles = StyleSheet.create({
   },
   submitWrapper: {
     marginTop: 4,
+  },
+  forgotPasswordRow: {
+    alignItems: 'flex-end',
+    marginTop: -6,
+  },
+  forgotPasswordButton: {
+    minHeight: 44,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+  },
+  forgotPasswordText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   warningBox: {
     backgroundColor: '#FFFBEB',

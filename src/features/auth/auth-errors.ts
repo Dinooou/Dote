@@ -40,7 +40,33 @@ export function mapAuthErrorToMessage(error: unknown): string {
     return 'Já existe uma conta cadastrada com este e-mail.';
   }
 
-  if (code === 'weak_password' || message.includes('password should be at least')) {
+  if (
+    code === 'same_password' ||
+    message.includes('new password should be different')
+  ) {
+    return 'A nova senha deve ser diferente da senha anterior.';
+  }
+
+  if (
+    code === 'otp_expired' ||
+    message.includes('email link is invalid or has expired') ||
+    message.includes('token has expired')
+  ) {
+    return 'Este link de recuperação expirou ou já foi utilizado. Solicite um novo link.';
+  }
+
+  if (
+    code === 'session_not_found' ||
+    code === 'auth_session_missing' ||
+    message.includes('auth session missing')
+  ) {
+    return 'Sessão de recuperação não encontrada ou expirada. Solicite um novo link por e-mail.';
+  }
+
+  if (
+    code === 'weak_password' ||
+    message.includes('password should be at least')
+  ) {
     return 'A senha escolhida é muito fraca. Use pelo menos 6 caracteres.';
   }
 

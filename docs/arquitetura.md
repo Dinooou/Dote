@@ -68,12 +68,12 @@ Seguindo o requisito de manutenibilidade (**RNF07**), o código é dividido por 
   - `db/`: Conexão e migrações locais do `expo-sqlite` (mobile).
   - `supabase/`: Inicialização única do `@supabase/supabase-js` e tipos gerados do banco.
 - `src/features/`: Cada subpasta encapsula uma capacidade completa do produto:
-  - `auth/`: Fluxos de cadastro/login/logout e adaptador de armazenamento seguro de sessão (`LargeSecureStore` no mobile usando `expo-secure-store` + `AsyncStorage` criptografado; `localStorage` na Web).
+  - `auth/`: Fluxos de cadastro, login, logout, recuperação/redefinição de senha (`/forgot-password` e `/reset-password`), exclusão completa de conta via invocação da Edge Function `delete-account` + limpeza local (`local-account-cleanup`) e adaptador de armazenamento seguro de sessão (`LargeSecureStore` no mobile usando `expo-secure-store` + `AsyncStorage` criptografado; `localStorage` na Web).
   - `folders/`: CRUD de pastas, algoritmo de validação anti-ciclo e cálculo recursivo da `"Última alteração"` da subárvore.
   - `images/`: Captura/seleção de imagens, pipeline de redimensionamento (~2000 px) e miniatura (~400 px) via `expo-image-manipulator`, grade e ações de gerenciamento.
   - `annotations/`: Renderização com `@shopify/react-native-skia`, distinção de gestos (1 dedo/caneta/mouse para desenhar vs. 2 dedos para zoom/arraste), serialização JSON v1 dos pontos crus, filtro opcional `perfect-freehand`, pilha de desfazer/refazer e salvamento com *debounce*.
   - `sync/`: Fila `outbox`, cursor incremental de `updated_at`, upload/download de imagens em segundo plano e máquina de estados do indicador visual (`Sincronizado | Pendente | Offline | Erro`).
-  - `settings/`: Tela de Configurações com a chave `"Traço suave"` salva localmente (`AsyncStorage`, padrão `false`) e futura exclusão de conta (Fase 9).
+  - `settings/`: Popover rápido e tela completa de Configurações com seletor de tema (`Claro / Escuro / Sistema`), chave `"Traço suave"` salva localmente (`AsyncStorage`, padrão `false`), alteração de senha e exclusão permanente de conta e dados (`RNF06`).
 - `src/shared/`: Componentes visuais genéricos (`ui/`) com alvos de toque amplos e funções puras reutilizáveis (`utils/`, como formatação `date-fns` em `pt-BR`).
 
 ---
