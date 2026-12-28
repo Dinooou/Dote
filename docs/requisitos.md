@@ -32,7 +32,7 @@ Este documento consolida os requisitos funcionais, não funcionais e os limites 
 | **RNF03** | Desempenho e Armazenamento | Antes do upload, redimensionar a imagem para lado maior de ~2000 px (WebP ou JPEG com qualidade ~0.8) e gerar miniatura de ~400 px, respeitando os limites do plano gratuito do Supabase (1 GB de Storage e 500 MB de banco). |
 | **RNF04** | Usabilidade | Interface projetada primeiro para toque e caneta stylus, com alvos de toque amplos (mínimo recomendado de 48×48 dp) e renderização fluida sem travamentos. |
 | **RNF05** | Compatibilidade | Android moderno (SDK suportado pelo Expo SDK 58) e navegadores Chrome, Edge e Safari recentes na Web; arquitetura compatível com futura compilação para iOS. |
-| **RNF06** | Privacidade | Capacidade de exclusão completa da conta e dos dados do usuário (implementada na Fase 9 via função de servidor, mantendo a chave `service_role` restrita ao backend). |
+| **RNF06** | Privacidade | Exclusão completa e irreversível da conta, registros relacionais (`ON DELETE CASCADE`), arquivos privados do Storage e cache SQLite/arquivos locais do aparelho, executada pela Supabase Edge Function `delete-account` mantendo a chave `service_role` restrita exclusivamente ao backend (ver [ADR 0012](./decisoes/0012-recuperacao-de-senha-e-exclusao-de-conta-edge-function.md)). |
 | **RNF07** | Manutenibilidade | TypeScript em modo estrito (`strict: true`), código modularizado por funcionalidade, testes unitários nas regras críticas (sincronização, tempo relativo, serialização de traços e anti-ciclo) e documentação contínua no GitHub. |
 | **RNF08** | Custo | R$ 0,00 de infraestrutura mensal (planos gratuitos do Supabase, Vercel, GitHub e EAS). |
 | **RNF09** | Isolamento de Preferência Visual | A preferência `"Traço suave"` é persistida apenas localmente no dispositivo (`AsyncStorage` / `localStorage`) e jamais regrava ou converte os pontos crus dos desenhos. |
@@ -41,8 +41,7 @@ Este documento consolida os requisitos funcionais, não funcionais e os limites 
 
 ## 3. Fora do Escopo do MVP
 
-Os seguintes itens **não** fazem parte das Fases 0 a 8:
-- Recuperação de senha e exclusão de conta (entram especificamente na **Fase 9**, pós-núcleo do MVP);
+Os seguintes itens **não** fazem parte do escopo atual (Fases 0 a 9):
 - Compartilhamento de pastas/anotações entre usuários ou colaboração em tempo real;
 - Busca textual, sistema de tags/etiquetas ou reconhecimento óptico de caracteres (OCR);
 - Exportação para PDF ou imagem mesclada ("achatada");

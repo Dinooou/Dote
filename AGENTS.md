@@ -19,7 +19,7 @@ Este arquivo orienta assistentes de IA e colaboradores humanos em sessões futur
   - **Offline completo somente no celular:** banco local `expo-sqlite` + arquivos locais via `expo-file-system`, sincronizados em segundo plano com o Supabase.
   - **Padrão Repository (Opção A acordada na Fase 0):** Desde a Fase 3, as telas consomem interfaces de repositório; no Android os dados já leem/gravam no `expo-sqlite` local, enquanto na Web leem/gravam via cliente Supabase. O motor completo de sincronização bidirecional (`outbox` + cursor incremental + fila de arquivos) é entregue na Fase 6.
 - **Backend (Supabase — região São Paulo, plano gratuito):**
-  - **Auth:** E-mail e senha; sessão persistida com `expo-secure-store` (padrão `LargeSecureStore` no mobile; `localStorage` na Web).
+  - **Auth & Privacidade:** E-mail e senha com recuperação de senha (`/forgot-password` e `/reset-password`); sessão persistida com `expo-secure-store` (padrão `LargeSecureStore` no mobile; `localStorage` na Web); exclusão completa da conta e arquivos do Storage executada pela Edge Function `supabase/functions/delete-account/index.ts` (sem jamais expor `service_role` ao cliente).
   - **Postgres:** Data API habilitada, RLS automático em novas tabelas e **concessão automática de privilégios DESATIVADA**. Toda migração em `supabase/migrations/` DEVE conceder explicitamente os privilégios (`GRANT`) apenas ao papel `authenticated` (**nunca** ao papel `anon`).
   - **Storage:** Bucket privado `images`, caminhos `{owner_id}/{image_id}.ext` e `{owner_id}/{image_id}_thumb.ext`, acesso via URLs assinadas restrito ao `auth.uid()`.
 - **Desenho e Gestos (Editor Sketchbook em Tema Claro):**
