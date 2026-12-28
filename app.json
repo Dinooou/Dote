@@ -1,3 +1,15 @@
 {
-  "expo": {}
+  "expo": {
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "9f987197-6f9f-4048-ba5d-347bc9792755"
+      }
+    },
+    "owner": "dinuuuo"
+  }
 }
