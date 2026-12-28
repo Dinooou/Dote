@@ -3,8 +3,11 @@ import { APP_META } from '@/config/app-meta';
 import { mapAuthErrorToMessage } from '../auth-errors';
 import {
   resolveEmailConfirmationRedirectUrl,
+  resolvePasswordResetRedirectUrl,
+  validateForgotPasswordInput,
   validateLoginInput,
   validateRegisterInput,
+  validateResetPasswordInput,
 } from '../validation';
 
 describe('Validação de formulários de autenticação (validation.ts)', () => {
@@ -73,19 +76,68 @@ describe('Validação de formulários de autenticação (validation.ts)', () => 
     });
   });
 
-  it('redireciona confirmação de e-mail sempre para URL HTTPS pública e nunca para localhost', () => {
+  it('valida solicitação de recuperação de senha e formulário de nova senha (Fase 9)', () => {
+    expect(validateForgotPasswordInput({ email: '   ' }).isValid).toBe(false);
+    expect(validateForgotPasswordInput({ email: 'invalido' }).isValid).toBe(
+      false,
+    );
+    expect(
+      validateForgotPasswordInput({ email: '  ALUNO@UFAM.EDU.BR ' }),
+    ).toEqual({
+      isValid: true,
+      errorMessage: null,
+      data: { email: 'aluno@ufam.edu.br' },
+    });
+
+    expect(
+      validateResetPasswordInput({
+        password: '12345',
+        confirmPassword: '12345',
+      }).errorMessage,
+    ).toMatch(/pelo menos 6 caracteres/);
+
+    expect(
+      validateResetPasswordInput({
+        password: 'novaSenha123',
+        confirmPassword: 'outraSenha123',
+      }).errorMessage,
+    ).toMatch(/não confere/);
+
+    expect(
+      validateResetPasswordInput({
+        password: 'novaSenha123',
+        confirmPassword: 'novaSenha123',
+      }),
+    ).toEqual({
+      isValid: true,
+      errorMessage: null,
+      data: { password: 'novaSenha123' },
+    });
+  });
+
+  it('redireciona confirmação de e-mail e recuperação de senha sempre para URL HTTPS pública', () => {
     expect(resolveEmailConfirmationRedirectUrl('http://localhost:8081')).toBe(
       APP_META.webUrl,
     );
     expect(resolveEmailConfirmationRedirectUrl(null)).toBe(APP_META.webUrl);
     expect(
-      resolveEmailConfirmationRedirectUrl('https://dote-psi.vercel.app'),
+      resolveEmailConfirmationRedirectUrl('https://dote-psi.vercel.app/'),
     ).toBe('https://dote-psi.vercel.app');
+
+    expect(resolvePasswordResetRedirectUrl('http://localhost:8081')).toBe(
+      `${APP_META.webUrl}/reset-password`,
+    );
+    expect(resolvePasswordResetRedirectUrl(null)).toBe(
+      `${APP_META.webUrl}/reset-password`,
+    );
+    expect(
+      resolvePasswordResetRedirectUrl('https://dote-psi.vercel.app/'),
+    ).toBe('https://dote-psi.vercel.app/reset-password');
   });
 });
 
 describe('Mapeamento de erros do Supabase Auth (auth-errors.ts)', () => {
-  it('traduz credenciais inválidas, e-mail não confirmado, conta duplicada e falta de rede', () => {
+  it('traduz credenciais inválidas, e-mail não confirmado, conta duplicada, falta de rede e recuperação de senha', () => {
     expect(mapAuthErrorToMessage({ code: 'invalid_credentials' })).toBe(
       'E-mail ou senha incorretos.',
     );
@@ -99,5 +151,14 @@ describe('Mapeamento de erros do Supabase Auth (auth-errors.ts)', () => {
       mapAuthErrorToMessage({ message: 'Network request failed' }),
     ).toMatch(/Sem conexão/);
     expect(mapAuthErrorToMessage({ status: 429 })).toMatch(/Muitas tentativas/);
+    expect(mapAuthErrorToMessage({ code: 'same_password' })).toMatch(
+      /diferente da senha anterior/,
+    );
+    expect(mapAuthErrorToMessage({ code: 'otp_expired' })).toMatch(
+      /link de recuperação expirou/,
+    );
+    expect(
+      mapAuthErrorToMessage({ message: 'Auth session missing!' }),
+    ).toMatch(/Sessão de recuperação não encontrada/);
   });
 });

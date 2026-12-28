@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { APP_META } from '@/config/app-meta';
 import { useAuth } from '@/features/auth/auth-context';
 import { usePreferences } from '@/features/settings/preferences-context';
@@ -41,6 +42,7 @@ export function SettingsPopover({
   topOffset = 56,
   onClose,
 }: SettingsPopoverProps) {
+  const router = useRouter();
   const { user, displayName, signOut } = useAuth();
   const {
     smoothStrokeEnabled,
@@ -274,6 +276,45 @@ export function SettingsPopover({
                   </Text>
                 </Pressable>
               </View>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Abrir Conta e Privacidade"
+                onPress={() => {
+                  onClose();
+                  router.push('/settings');
+                }}
+                style={({ pressed }) => [
+                  styles.manageAccountRow,
+                  {
+                    backgroundColor: pressed
+                      ? colors.bgSubtle
+                      : colors.bgInput,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.manageAccountLeft}>
+                  <Ionicons
+                    name="shield-checkmark-outline"
+                    size={15}
+                    color={colors.accentText}
+                  />
+                  <Text
+                    style={[
+                      styles.manageAccountText,
+                      { color: colors.textPrimary },
+                    ]}
+                  >
+                    Conta, senha e privacidade
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={15}
+                  color={colors.textMuted}
+                />
+              </Pressable>
             </>
           ) : null}
 
@@ -421,6 +462,25 @@ const styles = StyleSheet.create({
   },
   signOutMiniText: {
     fontSize: 12,
+    fontWeight: '700',
+  },
+  manageAccountRow: {
+    minHeight: 38,
+    paddingHorizontal: 11,
+    borderRadius: 11,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  manageAccountLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  manageAccountText: {
+    fontSize: 12.5,
     fontWeight: '700',
   },
   versionCaption: {

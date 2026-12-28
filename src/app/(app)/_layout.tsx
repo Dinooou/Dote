@@ -6,7 +6,13 @@ import { useAuth } from '@/features/auth/auth-context';
 import { usePreferences } from '@/features/settings/preferences-context';
 
 export default function AuthenticatedAppLayout() {
-  const { session, isInitializing, isEnvConfigured, missingEnvVars } = useAuth();
+  const {
+    session,
+    isInitializing,
+    isPasswordRecoveryPending,
+    isEnvConfigured,
+    missingEnvVars,
+  } = useAuth();
   const { colors } = usePreferences();
 
   if (!isEnvConfigured) {
@@ -49,6 +55,10 @@ export default function AuthenticatedAppLayout() {
 
   if (!session) {
     return <Redirect href="/login" />;
+  }
+
+  if (isPasswordRecoveryPending) {
+    return <Redirect href="/reset-password" />;
   }
 
   return (

@@ -15,6 +15,8 @@
     "eas:env:production": "npx eas-cli env:push production --path .env",
     "build:apk:preview": "npx eas-cli build --platform android --profile preview",
     "build:apk:production": "npx eas-cli build --platform android --profile production",
+    "supabase:login": "npx supabase login",
+    "supabase:deploy:delete-account": "npx supabase functions deploy delete-account",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",

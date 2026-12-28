@@ -1,5 +1,6 @@
 /**
- * Validações puras de formulários de autenticação (Login e Cadastro).
+ * Validações puras de formulários de autenticação (Login, Cadastro,
+ * Recuperação de Senha e Redefinição de Senha).
  *
  * Separadas da camada visual React para permitir testes unitários rápidos
  * e mensagens consistentes em português do Brasil.
@@ -15,6 +16,15 @@ export interface LoginFormInput {
 export interface RegisterFormInput {
   displayName: string;
   email: string;
+  password: string;
+  confirmPassword: string;
+}
+
+export interface ForgotPasswordFormInput {
+  email: string;
+}
+
+export interface ResetPasswordFormInput {
   password: string;
   confirmPassword: string;
 }
@@ -36,6 +46,14 @@ export interface NormalizedRegisterData {
   password: string;
 }
 
+export interface NormalizedForgotPasswordData {
+  email: string;
+}
+
+export interface NormalizedResetPasswordData {
+  password: string;
+}
+
 const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 6;
 const MIN_DISPLAY_NAME_LENGTH = 2;
@@ -53,9 +71,20 @@ export function resolveEmailConfirmationRedirectUrl(
   browserOrigin?: string | null,
 ): string {
   if (browserOrigin && browserOrigin.startsWith('https://')) {
-    return browserOrigin;
+    return browserOrigin.replace(/\/+$/, '');
   }
-  return APP_META.webUrl;
+  return APP_META.webUrl.replace(/\/+$/, '');
+}
+
+/**
+ * Determina a URL HTTPS pública da rota `/reset-password` para o e-mail de
+ * recuperação de senha (funcionando tanto na Web quanto ao abrir o e-mail pelo celular).
+ */
+export function resolvePasswordResetRedirectUrl(
+  browserOrigin?: string | null,
+): string {
+  const baseUrl = resolveEmailConfirmationRedirectUrl(browserOrigin);
+  return `${baseUrl}/reset-password`;
 }
 
 export function validateLoginInput(
@@ -159,5 +188,62 @@ export function validateRegisterInput(
       email,
       password,
     },
+  };
+}
+
+export function validateForgotPasswordInput(
+  input: ForgotPasswordFormInput,
+): ValidationResult<NormalizedForgotPasswordData> {
+  const email = normalizeEmail(input.email);
+
+  if (!email) {
+    return {
+      isValid: false,
+      errorMessage: 'Informe o e-mail da sua conta.',
+      data: null,
+    };
+  }
+
+  if (!SIMPLE_EMAIL_REGEX.test(email)) {
+    return {
+      isValid: false,
+      errorMessage: 'Informe um endereço de e-mail válido.',
+      data: null,
+    };
+  }
+
+  return {
+    isValid: true,
+    errorMessage: null,
+    data: { email },
+  };
+}
+
+export function validateResetPasswordInput(
+  input: ResetPasswordFormInput,
+): ValidationResult<NormalizedResetPasswordData> {
+  const password = input.password;
+  const confirmPassword = input.confirmPassword;
+
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return {
+      isValid: false,
+      errorMessage: `A nova senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+      data: null,
+    };
+  }
+
+  if (password !== confirmPassword) {
+    return {
+      isValid: false,
+      errorMessage: 'A confirmação de senha não confere com a nova senha.',
+      data: null,
+    };
+  }
+
+  return {
+    isValid: true,
+    errorMessage: null,
+    data: { password },
   };
 }
